@@ -34,7 +34,7 @@ export function TopUpButton({ storeId, suggested, pending: waiting, className = 
           setOpen(true);
         }}
       >
-        <Plus size={14} /> {waiting ? "Requested" : <><span className="hidden sm:inline">Request </span>top-up</>}
+        <Plus size={14} /> {waiting ? "Requested" : "Request top-up"}
       </button>
       {open && (
         <div className="fixed inset-0 z-[60] flex items-end justify-center bg-black/40 sm:items-center sm:p-4" onMouseDown={() => setOpen(false)}>

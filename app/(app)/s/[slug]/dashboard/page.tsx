@@ -11,6 +11,7 @@ import { Badge, Empty, Money, Pager, fmtDate } from "@/components/ui";
 import { orderSelect } from "@/components/OrderViews";
 import { TopUpButton } from "@/components/TopUpButton";
 import { AddInventoryPanel } from "@/components/AddInventoryPanel";
+import { effectiveMinimum } from "@/lib/storeStock";
 
 const LIVE = { notIn: ["DRAFT", "CANCELLED"] as ("DRAFT" | "CANCELLED")[] };
 const STATUSES = ["ON_HOLD", "APPROVED", "PACKING", "SHIPPED", "DELIVERED"] as const;
@@ -27,7 +28,7 @@ export default async function StoreDashboard({ params, searchParams }: { params:
 
   // this Monday-to-Monday week (New York): the same period the next statement will cover
   const week = statementPeriod(new Date(now + 7 * DAY));
-  const [bal, byStatus, w7, w30, lastStmt, recent, weekLedger, invRows] = await Promise.all([
+  const [bal, byStatus, w7, w30, lastStmt, recent, weekLedger, invRows, stockRows, heldInv] = await Promise.all([
     getBalances(store.id),
     db.order.groupBy({ by: ["status"], where: { storeId: store.id }, _count: true }),
     db.order.aggregate({ where: { storeId: store.id, status: LIVE, submittedAt: { gte: new Date(now - 7 * DAY) } }, _sum: { totalCents: true }, _count: true }),
@@ -40,7 +41,12 @@ export default async function StoreDashboard({ params, searchParams }: { params:
     store.inventoryMode
       ? db.$queryRaw<{ units: number; value: bigint }[]>`SELECT COALESCE(SUM(ss."onHand" - ss."reserved"), 0)::int AS units, COALESCE(SUM((ss."onHand" - ss."reserved") * p."basePriceCents"), 0)::bigint AS value FROM "StoreStock" ss JOIN "Product" p ON p.id = ss."productId" WHERE ss."storeId" = ${store.id}`
       : Promise.resolve([]),
+    // a store holds at most a few hundred stocked SKUs: count low / out in memory
+    store.inventoryMode ? db.storeStock.findMany({ where: { storeId: store.id }, select: { onHand: true, reserved: true, reorderLevel: true } }) : Promise.resolve([]),
+    store.inventoryMode ? db.inventoryOrder.count({ where: { storeId: store.id, status: "ON_HOLD" } }) : Promise.resolve(0),
   ]);
+  const outCount = stockRows.filter((r) => r.onHand - r.reserved <= 0).length;
+  const lowCount = stockRows.filter((r) => { const a = r.onHand - r.reserved; return a > 0 && a <= effectiveMinimum(r.reorderLevel); }).length;
   const sumOf = (bucket: string, types: string[]) => weekLedger.filter((r) => r.bucket === bucket && types.includes(r.type)).reduce((n, r) => n + (r._sum.amountCents ?? 0), 0);
   // cost of goods = what orders took from credit (+ what went over credit), net of cancellations
   const weekGoods = -sumOf("CREDIT", ["ORDER_DEBIT", "ORDER_REFUND"]) + sumOf("OUTSTANDING", ["OVERAGE", "OVERAGE_REVERSAL"]);
@@ -130,7 +136,22 @@ export default async function StoreDashboard({ params, searchParams }: { params:
             </>
           )}
           {!canSeeMoney && canEdit && <Link href={`${base}/orders/new`} className="btn-primary mb-3">+ Add order</Link>}
-          <div className={`grid grid-cols-5 gap-1 text-center ${canSeeMoney ? "mt-3 border-t border-line pt-3" : ""}`}>
+          {(outCount > 0 || lowCount > 0 || heldInv > 0) && (
+            <ul className={`space-y-1 text-sm ${canSeeMoney ? "mt-3 border-t border-line pt-3" : ""}`} aria-label="Needs attention">
+              {(outCount > 0 || lowCount > 0) && (
+                <li><Link href={`${base}/inventory?stock=low`} className="flex items-center justify-between gap-2 border-l-4 border-red bg-red/5 px-2 py-1.5 hover:bg-hover">
+                  <span>{outCount > 0 && <b className="text-red">{outCount} out of stock</b>}{outCount > 0 && lowCount > 0 && " · "}{lowCount > 0 && <b className="text-warn">{lowCount} running low</b>}</span>
+                  <span className="text-xs text-navy">View →</span>
+                </Link></li>
+              )}
+              {heldInv > 0 && (
+                <li><Link href={`${base}/inventory`} className="flex items-center justify-between gap-2 border-l-4 border-red bg-red/5 px-2 py-1.5 hover:bg-hover">
+                  <b className="text-red">{heldInv} inventory order{heldInv > 1 ? "s" : ""} on hold</b><span className="text-xs text-navy">View →</span>
+                </Link></li>
+              )}
+            </ul>
+          )}
+          <div className={`grid grid-cols-5 gap-1 text-center ${canSeeMoney || outCount > 0 || lowCount > 0 || heldInv > 0 ? "mt-3 border-t border-line pt-3" : ""}`}>
             {STATUSES.map((s) => (
               <Link key={s} href={`${base}/orders?status=${s}`} className="px-0.5 py-1 hover:bg-hover">
                 <div className={`text-lg font-bold leading-none ${s === "ON_HOLD" && counts[s] ? "text-red" : ""}`}>{counts[s] ?? 0}</div>

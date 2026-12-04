@@ -21,7 +21,7 @@ export default async function InventoryPage({ params, searchParams }: { params: 
   const q = str(sp, "q");
   const { page, skip, take } = pageOf(sp, 20); // 20 products (groups) per page
   const base = `/s/${slug}/inventory`;
-  const stockWhere = { storeId: store.id, OR: [{ onHand: { not: 0 } }, { reserved: { not: 0 } }] };
+  const stockWhere = { storeId: store.id }; // a row exists only for products the store has stocked, so sold-out ones stay listed as "out"
   const where = { ...stockWhere, ...(q ? { product: { OR: [{ name: { contains: q, mode: "insensitive" as const } }, { sku: { contains: q, mode: "insensitive" as const } }] } } : {}) };
   const [rows, totals, orders] = await Promise.all([
     // a store has at most a few hundred stocked SKUs: fetch them all and group by product name below
@@ -35,7 +35,8 @@ export default async function InventoryPage({ params, searchParams }: { params: 
     const k = r.product.name.trim().toLowerCase();
     groups.set(k, [...(groups.get(k) ?? []), r]);
   }
-  const allGroups = [...groups.values()];
+  const lowOnly = str(sp, "stock") === "low"; // from the dashboard "running low" link
+  const allGroups = [...groups.values()].filter((g) => !lowOnly || g.some((r) => r.onHand - r.reserved <= effectiveMinimum(r.reorderLevel)));
   const pageGroups = allGroups.slice(skip, skip + take);
   const bal = await getBalances(store.id);
   const onHand = totals._sum.onHand ?? 0;
@@ -60,6 +61,7 @@ export default async function InventoryPage({ params, searchParams }: { params: 
             <a href={`/api/store/${slug}/inventory/export`} className="btn h-8 text-xs"><Download size={14} /> Export CSV</a>
           </span>
         </div>
+        {lowOnly && <p className="mb-2 flex items-center justify-between border-l-4 border-warn bg-soft px-2 py-1.5 text-sm">Showing only low or out of stock <Link href={base} className="text-xs text-navy underline">Show all</Link></p>}
         <FilterBar fields={[{ type: "search", key: "q", placeholder: "Search product or SKU…" }]} />
         {allGroups.length ? (
           <>
@@ -106,7 +108,7 @@ export default async function InventoryPage({ params, searchParams }: { params: 
             <Pager page={page} pages={Math.ceil(allGroups.length / take)} params={flat(sp)} />
           </>
         ) : (
-          <Empty>{q ? "No match." : "No stock yet. Add inventory, then GP stocks it for you."}</Empty>
+          <Empty>{q ? "No match." : lowOnly ? "Nothing is running low." : "No stock yet. Add inventory, then GP stocks it for you."}</Empty>
         )}
       </section>
 

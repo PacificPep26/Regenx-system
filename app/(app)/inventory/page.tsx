@@ -18,7 +18,6 @@ export default async function AllInventory({ searchParams }: { searchParams: Pro
     db.store.findMany({ where: { inventoryMode: true }, orderBy: { name: "asc" }, select: { slug: true, name: true } }),
     db.storeStock.findMany({
       where: {
-        OR: [{ onHand: { not: 0 } }, { reserved: { not: 0 } }],
         ...(storeSlug ? { store: { slug: storeSlug } } : {}),
         ...(q ? { product: { OR: [{ name: { contains: q, mode: "insensitive" } }, { sku: { contains: q, mode: "insensitive" } }] } } : {}),
       },

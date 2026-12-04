@@ -48,3 +48,6 @@ next-env.d.ts
 /prisma/seed/products.csv
 /prisma/seed/duplicates-report.csv
 /RegenX_Pen_Kit_Pricing.pdf
+
+# workflow walkthrough report with screenshots (local only)
+reports/
