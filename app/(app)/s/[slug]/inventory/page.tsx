@@ -8,6 +8,7 @@ import { flat, pageOf, str, type SP } from "@/lib/query";
 import { FilterBar } from "@/components/FilterBar";
 import { StockRowActions } from "@/components/StockRowActions";
 import { effectiveMinimum } from "@/lib/storeStock";
+import { isPen } from "@/lib/productKind";
 import { AddInventoryPanel } from "@/components/AddInventoryPanel";
 import { invBadge } from "@/lib/inventoryLabels";
 import { Badge, Empty, Money, PageHeader, Pager, fmtDate } from "@/components/ui";
@@ -36,7 +37,13 @@ export default async function InventoryPage({ params, searchParams }: { params: 
     groups.set(k, [...(groups.get(k) ?? []), r]);
   }
   const lowOnly = str(sp, "stock") === "low"; // from the dashboard "running low" link
-  const allGroups = [...groups.values()].filter((g) => !lowOnly || g.some((r) => r.onHand - r.reserved <= effectiveMinimum(r.reorderLevel)));
+  const lowFiltered = [...groups.values()].filter((g) => !lowOnly || g.some((r) => r.onHand - r.reserved <= effectiveMinimum(r.reorderLevel)));
+  // vials and pens/kits are listed apart; the low-stock link from the dashboard starts on "All" so nothing hides
+  const typeParam = str(sp, "type");
+  const kind = typeParam === "pen" || typeParam === "vial" || typeParam === "all" ? typeParam : lowOnly ? "all" : "vial";
+  const nPen = lowFiltered.filter((g) => isPen(g[0].product.name)).length;
+  const counts = { all: lowFiltered.length, vial: lowFiltered.length - nPen, pen: nPen };
+  const allGroups = kind === "all" ? lowFiltered : lowFiltered.filter((g) => isPen(g[0].product.name) === (kind === "pen"));
   const pageGroups = allGroups.slice(skip, skip + take);
   const bal = await getBalances(store.id);
   const onHand = totals._sum.onHand ?? 0;
@@ -60,6 +67,13 @@ export default async function InventoryPage({ params, searchParams }: { params: 
             <Link href={`${base}/history`} className="btn h-8 text-xs"><History size={14} /> History</Link>
             <a href={`/api/store/${slug}/inventory/export`} className="btn h-8 text-xs"><Download size={14} /> Export CSV</a>
           </span>
+        </div>
+        <div className="mb-2 flex flex-wrap gap-1.5 text-xs">
+          {([["vial", "Vials"], ["pen", "Pens & kits"], ["all", "All"]] as const).map(([k, label]) => (
+            <Link key={k} href={`${base}?${new URLSearchParams({ ...(lowOnly ? { stock: "low" } : {}), ...(q ? { q } : {}), type: k })}`} className={`border px-2.5 py-1 ${kind === k ? "border-navy bg-navy font-semibold text-white" : "border-line bg-white text-gray-700 hover:bg-hover"}`}>
+              {label} ({counts[k]})
+            </Link>
+          ))}
         </div>
         {lowOnly && <p className="mb-2 flex items-center justify-between border-l-4 border-warn bg-soft px-2 py-1.5 text-sm">Showing only low or out of stock <Link href={base} className="text-xs text-navy underline">Show all</Link></p>}
         <FilterBar fields={[{ type: "search", key: "q", placeholder: "Search product or SKU…" }]} />

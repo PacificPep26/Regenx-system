@@ -11,3 +11,15 @@ describe("ship-to rules", async () => {
     expect(regionAllowed([], "US", "TX")).toBe(false);
   });
 });
+
+describe("product kinds", async () => {
+  const { isPen } = await import("@/lib/productKind");
+  it("tells pens and kits from vials by name", () => {
+    expect(isPen("Retatrutide Pen")).toBe(true);
+    expect(isPen("Retatrutide Pen (Black Box)")).toBe(true);
+    expect(isPen("Starter Kit")).toBe(true);
+    expect(isPen("Retatrutide")).toBe(false);
+    expect(isPen("Pentosan")).toBe(false);
+    expect(isPen("BPC-157+TB-500")).toBe(false);
+  });
+});

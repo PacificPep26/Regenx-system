@@ -3,6 +3,7 @@ import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { currentUser, isPartner } from "@/lib/auth";
 import { popularProducts, stockFlagsFor } from "@/lib/pickers";
+import { kindWhere } from "@/lib/productKind";
 
 export const dynamic = "force-dynamic";
 const SIZE = 30;
@@ -25,7 +26,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ slug: string }>
     const rows = await db.$queryRaw<{ productId: string; a: number }[]>`SELECT "productId", ("onHand" - "reserved")::int AS a FROM "StoreStock" WHERE "storeId" = ${store.id} AND "onHand" - "reserved" > 0`;
     for (const r of rows) avail.set(r.productId, r.a);
   }
-  const base: Prisma.ProductWhereInput = { active: true, ...(store.allowRestricted ? {} : { restricted: false }), ...(stockMode ? { id: { in: [...avail.keys()] } } : {}) };
+  const base: Prisma.ProductWhereInput = { AND: [{ active: true, ...(store.allowRestricted ? {} : { restricted: false }), ...(stockMode ? { id: { in: [...avail.keys()] } } : {}) }, kindWhere(url.searchParams.get("kind"))] };
 
   // with no search text the first page leads with this store's most-ordered products
   const hits = await popularProducts(store.id);

@@ -6,6 +6,7 @@ import { flat, pageOf, str, type SP } from "@/lib/query";
 import { FilterBar } from "@/components/FilterBar";
 import { ReportMismatchButton } from "@/components/ReportMismatchButton";
 import { Empty, PageHeader, Pager } from "@/components/ui";
+import { isPen } from "@/lib/productKind";
 
 /** GP/admin: what every store has in its own stock at GP, by product, so the physical shelves and the system stay in sync. Quantities only. */
 export default async function AllInventory({ searchParams }: { searchParams: Promise<SP> }) {
@@ -35,7 +36,14 @@ export default async function AllInventory({ searchParams }: { searchParams: Pro
     sizes.set(r.productId, [...(sizes.get(r.productId) ?? []), r]);
     byName.set(k, sizes);
   }
-  const groups = [...byName.values()];
+  const everyGroup = [...byName.values()];
+  const firstName = (g: (typeof everyGroup)[number]) => [...g.values()][0][0].product.name;
+  const typeParam = str(sp, "type");
+  const kind = typeParam === "pen" || typeParam === "all" ? typeParam : "vial"; // vials and pens/kits are listed apart
+  const nPen = everyGroup.filter((g) => isPen(firstName(g))).length;
+  const counts = { vial: everyGroup.length - nPen, pen: nPen, all: everyGroup.length };
+  const groups = kind === "all" ? everyGroup : everyGroup.filter((g) => isPen(firstName(g)) === (kind === "pen"));
+  const typeHref = (k: string) => `/inventory?${new URLSearchParams({ ...(storeSlug ? { store: storeSlug } : {}), ...(q ? { q } : {}), type: k })}`;
   const pageGroups = groups.slice(skip, skip + take);
   const sum = (rs: typeof rows, f: (r: (typeof rows)[number]) => number) => rs.reduce((n, r) => n + f(r), 0);
   const totalOnHand = sum(rows, (r) => r.onHand);
@@ -72,6 +80,12 @@ export default async function AllInventory({ searchParams }: { searchParams: Pro
             </Link>
           );
         })}
+      </div>
+      <div className="flex flex-wrap items-center gap-1.5 text-xs">
+        <span className="font-semibold text-gray-500 mr-1">Type:</span>
+        {([["vial", "Vials"], ["pen", "Pens & kits"], ["all", "All"]] as const).map(([k, label]) => (
+          <Link key={k} href={typeHref(k)} className={`px-2.5 py-1 border transition-colors ${kind === k ? "border-navy bg-navy text-white font-semibold" : "border-line bg-white hover:bg-hover text-gray-700"}`}>{label} ({counts[k]})</Link>
+        ))}
       </div>
       <FilterBar
         fields={[

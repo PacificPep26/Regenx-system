@@ -35,6 +35,7 @@ export function ProductPicker({
 }) {
   const [q, setQ] = useState("");
   const [onlyChosen, setOnlyChosen] = useState(false);
+  const [kind, setKind] = useState<"vial" | "pen">("vial"); // vials and pens/kits are listed apart so the list stays short
   const [popular, setPopular] = useState<Item[]>([]);
   const [items, setItems] = useState<Item[]>([]);
   const [hasMore, setHasMore] = useState(false);
@@ -47,7 +48,7 @@ export function ProductPicker({
     const my = ++seq.current;
     setLoading(true);
     try {
-      const r = await fetch(`/api/store/${slug}/products?q=${encodeURIComponent(text)}&page=${p}${stockOnly ? "&stock=1" : ""}`, { cache: "no-store" });
+      const r = await fetch(`/api/store/${slug}/products?q=${encodeURIComponent(text)}&page=${p}&kind=${kind}${stockOnly ? "&stock=1" : ""}`, { cache: "no-store" });
       if (!r.ok || my !== seq.current) return;
       const d: Page = await r.json();
       setPopular(p === 0 ? d.popular : []);
@@ -57,7 +58,7 @@ export function ProductPicker({
     } finally {
       if (my === seq.current) setLoading(false);
     }
-  }, [slug, stockOnly]);
+  }, [slug, stockOnly, kind]);
 
   useEffect(() => {
     const t = setTimeout(() => load(q.trim(), 0), q ? 250 : 0);
@@ -140,6 +141,14 @@ export function ProductPicker({
             Selected{nChosen ? ` (${nChosen})` : ""}
           </button>
         </div>
+
+        {!onlyChosen && (
+          <div className="flex border-b border-line text-sm font-semibold" role="tablist">
+            {([["vial", "Vials"], ["pen", "Pens & kits"]] as const).map(([k, label]) => (
+              <button key={k} type="button" role="tab" aria-selected={kind === k} onClick={() => setKind(k)} className={`flex-1 border-b-4 px-3 py-2 ${kind === k ? "border-red text-navy" : "border-transparent text-gray-500 hover:bg-hover"}`}>{label}</button>
+            ))}
+          </div>
+        )}
 
         <ul className="flex-1 divide-y divide-line overflow-y-auto">
           {onlyChosen ? (
