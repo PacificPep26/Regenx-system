@@ -15,8 +15,9 @@ type Actor = { id: string; role: string };
 
 export const lockStore = (tx: Tx, storeId: string) => tx.$queryRaw`SELECT id FROM "Store" WHERE id = ${storeId} FOR UPDATE`;
 
+/** "*" in a store's list means every country; otherwise a country code ("VN") or a state ("US-TX") must match. */
 export const regionAllowed = (allowed: string[], country: string, region: string) =>
-  allowed.includes(country.toUpperCase()) || allowed.includes(`${country}-${region}`.toUpperCase());
+  allowed.includes("*") || allowed.includes(country.toUpperCase()) || allowed.includes(`${country}-${region}`.toUpperCase());
 
 /** DRAFT -> APPROVED (fully covered) or ON_HOLD (overage awaiting admin approval). */
 export function submitOrder(orderId: string, actor: Actor) {

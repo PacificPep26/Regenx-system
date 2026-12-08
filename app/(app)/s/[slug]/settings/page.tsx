@@ -68,7 +68,7 @@ export default async function StoreSettings({ params }: { params: Promise<{ slug
               <label className="label">Status</label>
               <select name="status" defaultValue={store.status} className="input"><option>PENDING</option><option>ACTIVE</option><option>SUSPENDED</option></select>
             </div>
-            <div><label className="label">Allowed regions</label><input name="regions" defaultValue={store.allowedRegions.join(", ")} className="input" placeholder="US, CA, VN or US-TX, US-CA" /></div>
+            <div><label className="label">Ship-to countries</label><input name="regions" defaultValue={store.allowedRegions.join(", ")} className="input" placeholder="* = all countries, or US, CA, VN, US-TX" /></div>
             <div className="sm:col-span-2"><label className="label">Branding / UPC labeling instructions (shown to GP)</label><textarea name="labelNotes" defaultValue={store.labelNotes ?? ""} rows={3} className="input h-auto py-2" /></div>
             <div>
               <label className="label">Insurance (Premium)</label>

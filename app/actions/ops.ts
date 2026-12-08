@@ -104,7 +104,7 @@ const TIERS = { STARTER: { requiredBalanceCents: 1_000_000, discountBps: 500 }, 
 const regions = z
   .string()
   .transform((s) => s.split(/[\s,]+/).map((r) => r.trim().toUpperCase()).filter(Boolean))
-  .pipe(z.array(z.string().regex(/^[A-Z]{2}(-[A-Z0-9]{1,3})?$/, "Regions look like US or US-CA")));
+  .pipe(z.array(z.string().regex(/^(\*|[A-Z]{2}(-[A-Z0-9]{1,3})?)$/, "Regions look like * (everywhere), US or US-CA")));
 
 export type CreateStoreState = { error?: string; created?: { slug: string; name: string; email: string; password: string } } | undefined;
 

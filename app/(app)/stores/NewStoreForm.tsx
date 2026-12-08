@@ -31,7 +31,7 @@ export function NewStoreForm() {
           <label className="label">Tier</label>
           <select name="tier" className="input"><option value="STARTER">Starter · $10,000 · 5%</option><option value="PREMIUM">Premium · $50,000 · 10%</option></select>
         </div>
-        <div><label className="label">Allowed regions</label><input name="regions" defaultValue="US" className="input" /></div>
+        <div><label className="label">Ship-to countries</label><input name="regions" defaultValue="*" className="input" placeholder="* = all countries, or US, CA, VN, US-TX" /></div>
         <div><label className="label">Owner name *</label><input name="ownerName" required className="input" /></div>
         <div><label className="label">Owner email (login) *</label><input name="ownerEmail" type="email" required className="input" /></div>
         <div className="sm:col-span-2"><label className="label">Password (blank = auto-generate)</label><input name="ownerPassword" minLength={10} className="input" autoComplete="off" /></div>
