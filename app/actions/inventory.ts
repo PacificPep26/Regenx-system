@@ -5,6 +5,7 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 import { requireStoreById, requireUser } from "@/lib/auth";
 import { UserError } from "@/lib/orders";
+import { boxSize } from "@/lib/productKind";
 import { adjustStoreStock, reportCountMismatch, setReorderLevel, createInventoryDraft, submitInventoryOrder, approveInventoryHold, cancelInventoryOrder, receiveInventoryOrder } from "@/lib/inventory";
 
 export type InvResult = { error?: string; ok?: string; id?: string };
@@ -40,6 +41,11 @@ export async function createInventoryOrder(raw: unknown): Promise<InvResult> {
     const d = input.parse(raw);
     const { user, store } = await requireStoreById(d.storeId);
     if (user.role === "FULFILLMENT") return { error: "Not allowed." };
+    // a store buys whole boxes of 10 vials (pens: single kits); stock and customer orders still count single units
+    const names = await db.product.findMany({ where: { id: { in: d.items.map((i) => i.productId) } }, select: { id: true, name: true } });
+    const nameOf = new Map(names.map((n) => [n.id, n.name]));
+    const odd = d.items.find((i) => i.qty % boxSize(nameOf.get(i.productId) ?? "") !== 0);
+    if (odd) return { error: `${nameOf.get(odd.productId)} is sold by the box of ${boxSize(nameOf.get(odd.productId) ?? "")}.` };
     const id = await createInventoryDraft(store.id, user.id, { items: d.items, notes: d.notes });
     if (d.submit) {
       try {

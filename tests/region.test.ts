@@ -22,4 +22,9 @@ describe("product kinds", async () => {
     expect(isPen("Pentosan")).toBe(false);
     expect(isPen("BPC-157+TB-500")).toBe(false);
   });
+  it("vials are bought by the box of 10, pens by the kit", async () => {
+    const { boxSize } = await import("@/lib/productKind");
+    expect(boxSize("Retatrutide")).toBe(10);
+    expect(boxSize("NAD+ Pen")).toBe(1);
+  });
 });

@@ -4,6 +4,7 @@ import { createPortal } from "react-dom";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Flame, Minus, Plus, Search, X } from "lucide-react";
 import { formatUSD } from "@/lib/money";
+import { boxLabel, boxSize } from "@/lib/productKind";
 import type { PickProduct } from "./OrderForm";
 
 type Item = PickProduct & { hits?: number; flag?: "out" | "low" | null; available?: number | null };
@@ -21,6 +22,7 @@ export function ProductPicker({
   net,
   showMoney,
   stockOnly,
+  boxMode,
   onClose,
 }: {
   slug: string;
@@ -31,6 +33,8 @@ export function ProductPicker({
   showMoney: boolean;
   /** inventory mode: list only what the store has in its own stock */
   stockOnly?: boolean;
+  /** inventory purchase: price and quantity are per box (vials) or per kit (pens); qty stays in single units */
+  boxMode?: boolean;
   onClose: () => void;
 }) {
   const [q, setQ] = useState("");
@@ -81,8 +85,9 @@ export function ProductPicker({
   const units = [...qty.values()].reduce((s, n) => s + n, 0);
   const selected: Item[] = [...chosen.values()].filter((p) => qty.get(p.id)).sort((a, b) => a.name.localeCompare(b.name));
 
+  const per = (p: Item) => (boxMode ? boxSize(p.name) : 1);
   const row = (p: Item) => {
-    const n = qty.get(p.id) ?? 0;
+    const n = (qty.get(p.id) ?? 0) / per(p); // boxes in box mode, otherwise single units
     return (
       <li key={p.id} className={`flex items-center gap-2 px-3 py-2 text-sm ${n ? "bg-red/5" : ""}`}>
         <div className="min-w-0 flex-1">
@@ -106,14 +111,19 @@ export function ProductPicker({
             )}
           </div>
         </div>
-        {showMoney && <div className="shrink-0 text-right text-xs font-semibold tabular-nums text-navy">{formatUSD(net(p.basePriceCents))}</div>}
+        {showMoney && (
+          <div className="shrink-0 text-right text-xs font-semibold tabular-nums text-navy">
+            {formatUSD(net(p.basePriceCents * per(p)))}
+            {boxMode && <div className="text-[10px] font-normal text-gray-400">per {boxLabel(p.name)}</div>}
+          </div>
+        )}
         {n === 0 ? (
-          <button type="button" className="btn h-9 w-9 px-0" aria-label={`Add ${p.name} ${p.strength}`} onClick={() => setQty(p, 1)}><Plus size={16} /></button>
+          <button type="button" className="btn h-9 w-9 px-0" aria-label={`Add ${p.name} ${p.strength}`} onClick={() => setQty(p, per(p))}><Plus size={16} /></button>
         ) : (
           <div className="flex items-center">
-            <button type="button" className="btn h-9 w-9 px-0" aria-label="Decrease" onClick={() => setQty(p, n - 1)}><Minus size={14} /></button>
-            <input className="input h-9 w-14 text-center" inputMode="numeric" value={n} onChange={(e) => setQty(p, parseInt(e.target.value) || 0)} aria-label={`Quantity ${p.name} ${p.strength}`} />
-            <button type="button" className="btn h-9 w-9 px-0" aria-label="Increase" onClick={() => setQty(p, n + 1)}><Plus size={14} /></button>
+            <button type="button" className="btn h-9 w-9 px-0" aria-label="Decrease" onClick={() => setQty(p, (n - 1) * per(p))}><Minus size={14} /></button>
+            <input className="input h-9 w-14 text-center" inputMode="numeric" value={n} onChange={(e) => setQty(p, (parseInt(e.target.value) || 0) * per(p))} aria-label={`Quantity ${p.name} ${p.strength}`} />
+            <button type="button" className="btn h-9 w-9 px-0" aria-label="Increase" onClick={() => setQty(p, (n + 1) * per(p))}><Plus size={14} /></button>
           </div>
         )}
       </li>
@@ -172,7 +182,7 @@ export function ProductPicker({
         </ul>
 
         <div className="flex items-center justify-between gap-2 border-t border-line bg-soft px-3 py-3">
-          <span className="text-sm text-gray-600">{nChosen} product(s) · {units} unit(s)</span>
+          <span className="text-sm text-gray-600">{nChosen} product(s) · {boxMode ? [...chosen.values()].reduce((t, p) => t + (qty.get(p.id) ?? 0) / boxSize(p.name), 0) : units} {boxMode ? "box/kit(s)" : "unit(s)"}</span>
           <button type="button" className="btn-primary" onClick={onClose}>Done</button>
         </div>
       </div>

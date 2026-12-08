@@ -6,6 +6,7 @@ import { Minus, Plus, Trash2 } from "lucide-react";
 import { formatUSD } from "@/lib/money";
 import { createInventoryOrder } from "@/app/actions/inventory";
 import { ProductPicker } from "./ProductPicker";
+import { boxLabel, boxSize } from "@/lib/productKind";
 import type { PickProduct } from "./OrderForm";
 
 type Line = { productId: string; qty: number };
@@ -52,22 +53,24 @@ export function InventoryForm({ storeId, slug, discountBps, creditCents, onDone 
         <button type="button" className="btn-primary mb-3 w-full sm:w-auto" onClick={() => setPicking(true)}>
           <Plus size={16} /> Add products{lines.length ? ` (${lines.length})` : ""}
         </button>
-        {picking && <ProductPicker slug={slug} chosen={catalog} qty={qtyMap} setQty={setQty} net={net} showMoney onClose={() => setPicking(false)} />}
+        {picking && <ProductPicker slug={slug} chosen={catalog} qty={qtyMap} setQty={setQty} net={net} showMoney boxMode onClose={() => setPicking(false)} />}
         <ul className="divide-y divide-line border border-line">
           {lines.map((l) => {
             const p = catalog.get(l.productId);
             if (!p) return null;
+            const per = boxSize(p.name);
+            const boxes = l.qty / per;
             return (
               <li key={l.productId} className="space-y-2 p-2 text-sm sm:flex sm:items-center sm:gap-2 sm:space-y-0">
                 <div className="min-w-0 sm:flex-1">
                   <div className="font-medium">{p.name} <span className="text-gray-500">{p.strength}</span></div>
-                  <div className="break-all text-xs text-gray-400">{p.sku}</div>
+                  <div className="break-all text-xs text-gray-400">{per > 1 ? `${boxes} box${boxes > 1 ? "es" : ""} = ${l.qty} vials · ` : `${boxes} kit${boxes > 1 ? "s" : ""} · `}{p.sku}</div>
                 </div>
                 <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center">
-                  <button type="button" className="btn h-9 w-9 px-0" aria-label="Decrease" onClick={() => setQty(p, l.qty - 1)}><Minus size={16} /></button>
-                  <input className="input h-9 w-16 text-center" inputMode="numeric" value={l.qty} onChange={(e) => setQty(p, parseInt(e.target.value) || 1)} />
-                  <button type="button" className="btn h-9 w-9 px-0" aria-label="Increase" onClick={() => setQty(p, l.qty + 1)}><Plus size={16} /></button>
+                  <button type="button" className="btn h-9 w-9 px-0" aria-label="Decrease" onClick={() => setQty(p, l.qty - per)}><Minus size={16} /></button>
+                  <input className="input h-9 w-16 text-center" inputMode="numeric" value={boxes} onChange={(e) => setQty(p, (parseInt(e.target.value) || 1) * per)} aria-label={`Quantity of ${boxLabel(p.name)}s`} />
+                  <button type="button" className="btn h-9 w-9 px-0" aria-label="Increase" onClick={() => setQty(p, l.qty + per)}><Plus size={16} /></button>
                 </div>
                 <span className="flex items-center gap-2">
                   <span className="min-w-[4.5rem] text-right tabular-nums">{formatUSD(net(p.basePriceCents * l.qty))}</span>

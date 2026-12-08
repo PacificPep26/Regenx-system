@@ -12,3 +12,7 @@ export const vialWhere: Prisma.ProductWhereInput = { NOT: { OR: penName } };
 
 export type Kind = "vial" | "pen";
 export const kindWhere = (k: string | null | undefined): Prisma.ProductWhereInput => (k === "pen" ? penWhere : k === "vial" ? vialWhere : {});
+
+/** A store buys vials by the box of 10 and pens by the kit; stock and customer orders still count single units. */
+export const boxSize = (name: string) => (isPen(name) ? 1 : 10);
+export const boxLabel = (name: string) => (isPen(name) ? "kit" : "box of 10");
