@@ -31,10 +31,8 @@ export async function GpBoard({ searchParams, embedded = false }: { searchParams
   const [uToday, uWeek, uMonth] = await Promise.all([units(dayStart), units(weekStart), units(monthStart)]);
   const open = { status: { in: [...OPEN] }, ...storeFilter };
 
-  const [byStatus, shippedToday, warn, late, queue, stuckCount, stuck, topStores, pick, pickTotal, alertCount, alerts, lateByStore] = await Promise.all([
+  const [byStatus, late, queue, stuckCount, stuck, topStores, pick, pickTotal, alertCount, alerts, lateByStore] = await Promise.all([
     db.order.groupBy({ by: ["status"], where: open, _count: true }),
-    db.order.count({ where: { shippedAt: { gte: dayStart }, ...storeFilter } }),
-    db.order.count({ where: { ...open, approvedAt: { lte: new Date(now - 24 * H), gt: new Date(now - 48 * H) } } }),
     db.order.count({ where: { ...open, approvedAt: { lte: new Date(now - 48 * H) } } }),
     db.order.findMany({
       where: open,
@@ -93,30 +91,23 @@ export async function GpBoard({ searchParams, embedded = false }: { searchParams
         </div>
       )}
 
-      <section className="grid grid-cols-3 gap-1.5 md:gap-2">
-        {/* details + payout request live on /earnings */}
-        {([["Today", uToday], ["Last 7 days", uWeek], ["This month", uMonth]] as const).map(([label, n]) => (
-          <div key={label} className="panel border-t-4 border-t-ok p-2 text-center md:p-3">
-            <div className="text-xl font-bold md:text-2xl"><Money cents={n * GP_FEE_PER_UNIT_CENTS} /></div>
-            <div className="label mb-0">{label} · {n} unit{n === 1 ? "" : "s"} sold</div>
-          </div>
-        ))}
-      </section>
-
-      {!isGp && (
-
-      <div className="grid grid-cols-3 gap-1.5 md:grid-cols-5 md:gap-2">
+      {!embedded && <div className="grid grid-cols-3 gap-2">
         <Kpi href="/fulfillment?status=APPROVED" n={cnt.APPROVED ?? 0} label="To pack" />
         <Kpi href="/fulfillment?status=PACKING" n={cnt.PACKING ?? 0} label="Packing" />
-        <Kpi href="/fulfillment?status=SHIPPED&view=table" n={shippedToday} label="Shipped today" tone="ok" />
-        <Kpi n={warn} label="Waiting > 24h" tone={warn ? "warn" : "navy"} />
-        <Kpi n={late} label="Late > 48h" tone={late ? "red" : "navy"} />
-      </div>
-      )}
+        <Kpi href="/fulfillment?late=48" n={late} label="Late > 48h" tone={late ? "red" : "navy"} />
+      </div>}
+      {!isGp && <section className="grid grid-cols-3 gap-1.5 md:gap-2">
+        {([["Today", uToday], ["Last 7 days", uWeek], ["This month", uMonth]] as const).map(([label, n]) => (
+          <div key={label} className="panel px-2 py-1.5 text-center">
+            <b><Money cents={n * GP_FEE_PER_UNIT_CENTS} /></b>
+            <div className="text-xs text-gray-600">{label} · {n} units</div>
+          </div>
+        ))}
+      </section>}
 
       {stockAlertCount > 0 && (
         <section>
-          <div className="mb-2 flex items-center justify-between"><h2 className="label mb-0">Stock alerts · {stockAlertCount}</h2><Link href="/stock?status=low" className="text-sm text-navy underline">Manage stock</Link></div>
+          <div className="mb-2 flex items-center justify-between"><h2 className="label mb-0">Stock alerts · {stockAlertCount}</h2><Link href="/stock?status=low" className="text-sm text-navy underline">Legacy GP stock</Link></div>
           <ul className="divide-y divide-line border border-red">
             {alerts.map((p) => {
               const free = p.onHand - p.reserved;
@@ -167,7 +158,7 @@ export async function GpBoard({ searchParams, embedded = false }: { searchParams
                       })}
                     />
                   </ul>
-                  {g.open > g.rows.length && <Link href={`/s/${g.slug}/orders?status=APPROVED,PACKING`} className="inline-block text-sm text-navy underline">All {g.open} open orders</Link>}
+                  {g.open > g.rows.length && <Link href={`/fulfillment?store=${encodeURIComponent(g.slug)}&status=APPROVED,PACKING`} className="inline-block text-sm text-navy underline">All {g.open} open orders</Link>}
                 </div>
               </details>
             ))}

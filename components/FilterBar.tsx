@@ -21,12 +21,14 @@ export function FilterBar({
   storeId,
   views = [],
   right,
+  clearOnFilter = [],
 }: {
   fields: Field[];
   database?: string;
   storeId?: string | null;
   views?: SavedViewLite[];
   right?: React.ReactNode;
+  clearOnFilter?: string[];
 }) {
   const router = useRouter();
   const path = usePathname();
@@ -40,6 +42,7 @@ export function FilterBar({
 
   const push = (patch: Record<string, string | null>) => {
     const next = new URLSearchParams(sp.toString());
+    for (const key of clearOnFilter) next.delete(key);
     for (const [k, v] of Object.entries(patch)) {
       if (v) next.set(k, v);
       else next.delete(k);
@@ -75,6 +78,7 @@ export function FilterBar({
         {search && (
           <input
             className="input min-w-0 flex-1 md:max-w-sm"
+            aria-label={search.placeholder ?? "Search"}
             type="search"
             placeholder={search.placeholder ?? "Search…"}
             value={q}
@@ -93,6 +97,7 @@ export function FilterBar({
         )}
         {database && views.length > 0 && (
           <select
+            aria-label="Saved views"
             className="input w-auto"
             value={currentView?.id ?? ""}
             onChange={(e) => {
@@ -125,11 +130,11 @@ export function FilterBar({
           </button>
         )}
         {pending && <span className="text-xs text-gray-400">Loading…</span>}
-        {right && <div className="flex w-full flex-wrap gap-2 sm:ml-auto sm:w-auto">{right}</div>}
+        {right && <div className="flex w-full flex-wrap gap-2 [&>.btn-primary]:max-sm:w-full sm:ml-auto sm:w-auto">{right}</div>}
       </div>
 
       {open && (
-        <div className="panel grid grid-cols-1 gap-3 p-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="panel grid min-w-0 grid-cols-1 gap-3 p-3 sm:grid-cols-2 xl:grid-cols-4">
           {fields.map((f, i) => {
             if (f.type === "search") return null;
             if (f.type === "select")
@@ -158,7 +163,8 @@ export function FilterBar({
                         <button
                           key={o.value}
                           type="button"
-                          className={`border px-2 py-1 text-xs ${on ? "border-navy bg-navy text-white" : "border-line bg-white"}`}
+                          aria-pressed={on}
+                          className={`min-h-11 border px-3 py-1 text-xs ${on ? "border-navy bg-navy text-white" : "border-line bg-white"}`}
                           onClick={() => {
                             if (on) sel.delete(o.value);
                             else sel.add(o.value);
@@ -178,8 +184,8 @@ export function FilterBar({
                 <div key={i}>
                   <label className="label">{f.label}</label>
                   <div className="flex gap-1">
-                    <input type="date" className="input" value={sp.get(f.from) ?? ""} onChange={(e) => push({ [f.from]: e.target.value || null })} />
-                    <input type="date" className="input" value={sp.get(f.to) ?? ""} onChange={(e) => push({ [f.to]: e.target.value || null })} />
+                    <input type="date" className="input min-w-0" value={sp.get(f.from) ?? ""} onChange={(e) => push({ [f.from]: e.target.value || null })} />
+                    <input type="date" className="input min-w-0" value={sp.get(f.to) ?? ""} onChange={(e) => push({ [f.to]: e.target.value || null })} />
                   </div>
                 </div>
               );

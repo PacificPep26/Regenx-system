@@ -191,12 +191,17 @@ export function reportCountMismatch(storeId: string, productId: string, counted:
     if (!row) throw new UserError("This store has no stock of that product.");
     if (counted === row.onHand) throw new UserError("That matches the system, nothing to report.");
     const diff = counted - row.onHand;
+    const params = new URLSearchParams({
+      store: row.store.slug,
+      q: row.product.sku,
+      group: row.product.name.trim().toLowerCase(),
+    });
     await notify(tx, {
       audience: "ADMIN",
       storeId,
       title: `Count mismatch · ${row.store.name} · ${row.product.name} ${row.product.strength}: system ${row.onHand}, counted ${counted} (${diff > 0 ? "+" : ""}${diff})`,
-      body: "Check the shelf, then fix the number with Adjust on the store's Inventory page.",
-      link: `/s/${row.store.slug}/inventory`,
+      body: "Check the shelf, then open this SKU and use Adjust to correct the quantity.",
+      link: `/inventory?${params}`,
     });
     await audit(tx, actor.id, "inventory.count_mismatch", "Store", storeId, { productId, system: row.onHand, counted });
   });

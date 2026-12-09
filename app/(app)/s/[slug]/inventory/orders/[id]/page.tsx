@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { ChevronLeft } from "lucide-react";
 import { notFound } from "next/navigation";
+import { DetailItems } from "@/components/DetailItems";
+import { boxSize, isPen } from "@/lib/productKind";
 import { db } from "@/lib/db";
 import { requireStore } from "@/lib/auth";
 import { InventoryActions } from "@/components/InventoryActions";
@@ -23,6 +25,7 @@ export default async function InventoryOrderPage({ params }: { params: Promise<{
         <h2 className="text-lg font-bold text-navy">Inventory order #{o.number}</h2>
         <Badge value={invBadge(o.status)} />
       </div>
+      {canSeePrices && o.status !== "DRAFT" && <div className="panel border-l-4 border-l-navy p-3"><div className="label">Cost of goods</div><Money cents={o.totalCents} className="text-xl font-bold text-navy" /></div>}
       {o.status === "ON_HOLD" && canSeePrices && (
         <div className="flex flex-wrap items-center justify-between gap-2 border-l-4 border-red bg-red/5 px-3 py-2 text-sm text-red">
           <span>On hold: over your credit by <b>${(o.overageCents / 100).toFixed(2)}</b>. Add funds so the admin can approve it.</span>
@@ -32,21 +35,25 @@ export default async function InventoryOrderPage({ params }: { params: Promise<{
       <InventoryActions id={o.id} status={o.status} role={user.role} />
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <section className="panel p-3 lg:col-span-2">
-          <h3 className="label">Items</h3>
-          <ul className="divide-y divide-line">
-            {o.items.map((i) => (
-              <li key={i.id} className="flex items-center justify-between gap-2 py-2 text-sm">
-                <div className="min-w-0">
-                  <div className="font-medium">{i.product.name} <span className="text-gray-500">{i.product.strength}</span></div>
-                  <div className="text-xs text-gray-400">{i.product.sku}</div>
+          <DetailItems items={o.items.map((i) => {
+            const kit = isPen(i.product.name);
+            const per = boxSize(i.product.name);
+            const boxed = !kit && i.qty % per === 0;
+            const boxes = i.qty / per;
+            const unit = kit ? "kit" : boxed ? "box" : "vial";
+            const quantity = kit ? `${i.qty} kit${i.qty !== 1 ? "s" : ""}`
+              : boxed ? `${boxes} box${boxes !== 1 ? "es" : ""} · ${i.qty} vials` : `${i.qty} vial${i.qty !== 1 ? "s" : ""}`;
+            return { id: i.id, search: `${i.product.name} ${i.product.strength} ${i.product.sku}`,
+              row: <div className="flex flex-wrap items-start justify-between gap-3 text-sm">
+                <div className="min-w-0 flex-1 break-words">
+                  <div className="font-semibold">{i.product.name} <span className="font-normal text-gray-600">{i.product.strength}</span></div>
+                  <div className="mt-1 text-gray-700">{quantity}</div>
+                  <details className="text-xs text-gray-600"><summary className="cursor-pointer">Product code</summary><span className="break-all">{i.product.sku}</span></details>
                 </div>
-                <div className="shrink-0 text-right">
-                  <div>× {i.qty}</div>
-                  {canSeePrices && <div className="text-xs text-gray-500"><Money cents={i.unitPriceCents} /> ea</div>}
-                </div>
-              </li>
-            ))}
-          </ul>
+                {canSeePrices && <div className="shrink-0 text-right"><Money cents={i.qty * i.unitPriceCents} className="font-semibold" /><div className="text-xs text-gray-600"><Money cents={i.unitPriceCents * (boxed ? per : 1)} /> / {unit}</div></div>}
+              </div>,
+            };
+          })} />
           {canSeePrices && o.status !== "DRAFT" && (
             <dl className="mt-2 space-y-1 border-t border-line pt-2 text-sm">
               <div className="flex justify-between"><dt>Subtotal</dt><dd><Money cents={o.subtotalCents} /></dd></div>
@@ -57,15 +64,16 @@ export default async function InventoryOrderPage({ params }: { params: Promise<{
             </dl>
           )}
         </section>
-        <section className="panel p-3 text-sm">
-          <h3 className="label">Timeline <span className="font-normal normal-case text-gray-400">(New York time)</span></h3>
+        <div className="space-y-3"><details className="panel p-3 text-sm">
+          <summary className="cursor-pointer font-semibold text-navy">Timeline <span className="text-xs font-normal text-gray-600">(New York time)</span></summary>
           <ul className="space-y-1">
             {steps.filter(([, d]) => d).map(([label, d]) => (
               <li key={label} className="flex justify-between"><span>{label}</span><span className="text-gray-500">{fmtDateTime(d)}</span></li>
             ))}
           </ul>
-          {o.notes && <p className="mt-2 whitespace-pre-wrap border-t border-line pt-2 text-gray-600">{o.notes}</p>}
-        </section>
+          </details>
+          {o.notes && <section className="panel p-3 text-sm"><h3 className="label">Notes</h3><p className="whitespace-pre-wrap break-words">{o.notes}</p></section>}
+        </div>
       </div>
     </div>
   );

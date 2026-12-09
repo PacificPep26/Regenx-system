@@ -5,7 +5,7 @@ import { pageOf, flat, str, type SP } from "@/lib/query";
 import { viewsFor } from "@/lib/views";
 import { FilterBar } from "@/components/FilterBar";
 import { ViewToggle } from "@/components/ViewToggle";
-import { OrderTable, OrderBoard, orderSelect } from "@/components/OrderViews";
+import { OrderTable, OrderBoard, orderSelect, type OrderRow } from "@/components/OrderViews";
 import { PageHeader, Pager, statusLabel } from "@/components/ui";
 import { US_STATES } from "@/lib/schemas";
 
@@ -17,15 +17,19 @@ export default async function FulfillmentPage({ searchParams }: { searchParams: 
   // GP only ever sees orders that cleared credit; default to open work
   // GP only ever sees orders that cleared credit; admin also sees orders held for overage approval
   const flow: readonly string[] = u.role === "ADMIN" ? ["ON_HOLD", ...FLOW] : FLOW;
-  const where = orderWhere(sp.status ? sp : { ...sp, status: "APPROVED,PACKING" }, { status: { in: flow as (typeof FLOW)[number][] } });
+  const hours = str(sp, "late") === "48" ? 48 : str(sp, "late") === "24" ? 24 : null;
+  const where = orderWhere(sp.status ? sp : { ...sp, status: "APPROVED,PACKING" }, hours
+    ? { status: { in: ["APPROVED", "PACKING"] }, approvedAt: { lte: new Date(Date.now() - hours * 3600_000) } }
+    : { status: { in: flow as (typeof FLOW)[number][] } });
   const board = str(sp, "view") === "board";
   const { page, skip, take } = pageOf(sp);
   const [rows, count, stores, views] = await Promise.all([
-    db.order.findMany({ where, orderBy: orderSort(sp.sort ? sp : { ...sp, sort: "createdAt_asc" }), select: orderSelect, skip: board ? 0 : skip, take: board ? 300 : take }),
+    db.order.findMany({ where, orderBy: [orderSort(sp.sort ? sp : { ...sp, sort: "createdAt_asc" }), { id: "asc" }], select: orderSelect, skip: board ? 0 : skip, take: board ? 300 : take }),
     db.order.count({ where }),
     db.store.findMany({ orderBy: { name: "asc" }, select: { slug: true, name: true } }),
     viewsFor(u.id, "fulfillment"),
   ]);
+  const href = (o: OrderRow) => o.status === "ON_HOLD" && o.store ? `/s/${o.store.slug}/orders/${o.id}` : `/fulfillment/${o.id}`;
   return (
     <div>
       <PageHeader title="Fulfillment" />
@@ -44,12 +48,13 @@ export default async function FulfillmentPage({ searchParams }: { searchParams: 
         ]}
         right={<ViewToggle />}
       />
-      <div className="mb-2 text-xs text-gray-500">{count} order(s)</div>
+      <div className="mb-2 text-sm text-gray-600">{count} order(s){hours ? ` · Waiting over ${hours}h` : ""}</div>
+      {board && count > rows.length && <p className="mb-2 text-sm text-gray-600">Showing {rows.length} on the board. Switch to Table to browse all matches.</p>}
       {board ? (
-        <OrderBoard rows={rows} href={(o) => `/fulfillment/${o.id}`} showMoney={u.role === "ADMIN"} showStore statuses={flow} />
+        <OrderBoard rows={rows} href={href} showMoney={u.role === "ADMIN"} showStore statuses={flow} />
       ) : (
         <>
-          <OrderTable rows={rows} href={(o) => `/fulfillment/${o.id}`} showMoney={u.role === "ADMIN"} showStore />
+          <OrderTable rows={rows} href={href} showMoney={u.role === "ADMIN"} showStore />
           <Pager page={page} pages={Math.ceil(count / take)} params={flat(sp)} />
         </>
       )}

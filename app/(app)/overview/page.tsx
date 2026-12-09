@@ -36,20 +36,21 @@ export default async function Overview({ searchParams }: { searchParams: Promise
   return (
     <div className="space-y-4">
       <PageHeader title="Home" actions={<RunStatements />} />
+      <div className="grid grid-cols-2 gap-2 text-center md:grid-cols-5">
+        <Link href="/fulfillment?status=APPROVED" className="panel border-t-4 border-t-navy p-3"><div className="text-2xl font-bold">{q.APPROVED ?? 0}</div><div className="label">To pack</div></Link>
+        <Link href="/fulfillment?status=PACKING" className="panel border-t-4 border-t-navy p-3"><div className="text-2xl font-bold">{q.PACKING ?? 0}</div><div className="label">Packing</div></Link>
+        <Link href="/fulfillment?status=ON_HOLD" className="panel border-t-4 border-t-red p-3"><div className="text-2xl font-bold text-red">{holdCount}</div><div className="label">On hold</div></Link>
+        <Link href="/fulfillment?late=48" className={`panel border-t-4 p-3 ${late ? "border-t-red" : "border-t-navy"}`}><div className={`text-2xl font-bold ${late ? "text-red" : ""}`}>{late}</div><div className="label">Late &gt; 48h</div></Link>
+        <Link href="/inventory?status=attention" className="panel border-t-4 border-t-warn p-2 text-sm font-semibold">Store stock alerts</Link>
+        {legacy && <Link href="/stock?status=low" className={`panel col-span-2 border-t-4 p-3 md:col-span-1 ${lowStock[0]?.n ? "border-t-red" : "border-t-navy"}`}><div className={`text-2xl font-bold ${lowStock[0]?.n ? "text-red" : ""}`}>{lowStock[0]?.n ?? 0}</div><div className="label">Legacy low stock</div></Link>}
+      </div>
+
       <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
         <Stat label="7-day wholesale" cents={week._sum.totalCents ?? 0} tone="ok" />
         <Stat label="Partner credit held" cents={totals.credit} />
         <Stat label="Outstanding" cents={totals.out} tone={totals.out > 0 ? "red" : "navy"} />
         <Stat label="Shipping due" cents={totals.ship} tone={totals.ship > 0 ? "red" : "navy"} />
       </div>
-      <div className="grid grid-cols-2 gap-2 text-center md:grid-cols-5">
-        <Link href="/fulfillment?status=APPROVED" className="panel border-t-4 border-t-navy p-3"><div className="text-2xl font-bold">{q.APPROVED ?? 0}</div><div className="label">To pack</div></Link>
-        <Link href="/fulfillment?status=PACKING" className="panel border-t-4 border-t-navy p-3"><div className="text-2xl font-bold">{q.PACKING ?? 0}</div><div className="label">Packing</div></Link>
-        <a href="#holds" className="panel border-t-4 border-t-red p-3"><div className="text-2xl font-bold text-red">{holdCount}</div><div className="label">On hold</div></a>
-        <Link href="#warehouse" className={`panel border-t-4 p-3 ${late ? "border-t-red" : "border-t-navy"}`}><div className={`text-2xl font-bold ${late ? "text-red" : ""}`}>{late}</div><div className="label">Late &gt; 48h</div></Link>
-        {legacy && <Link href="/stock?status=low" className={`panel col-span-2 border-t-4 p-3 md:col-span-1 ${lowStock[0]?.n ? "border-t-red" : "border-t-navy"}`}><div className={`text-2xl font-bold ${lowStock[0]?.n ? "text-red" : ""}`}>{lowStock[0]?.n ?? 0}</div><div className="label">Low stock</div></Link>}
-      </div>
-
       <section>
         <div className="mb-2 flex items-center justify-between">
           <h2 className="label mb-0">Stores needing attention · top {Math.min(TOP, storeCount)} of {storeCount}</h2>
@@ -107,7 +108,7 @@ export default async function Overview({ searchParams }: { searchParams: Promise
           {more(overdueCount, "/statements?status=OVERDUE", "All overdue")}
         </section>
       )}
-      <GpBoard searchParams={searchParams} embedded />
+      <details className="panel p-3"><summary className="min-h-10 cursor-pointer font-semibold text-navy">Warehouse overview</summary><div className="pt-3"><GpBoard searchParams={searchParams} embedded /></div></details>
     </div>
   );
 }

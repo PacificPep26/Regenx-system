@@ -114,7 +114,7 @@ export function OrderForm({
   };
 
   return (
-    <div className="space-y-4 pb-28 md:pb-0">
+    <div className="space-y-4">
       {/* Customer */}
       <section className="panel p-3 md:p-4">
         <div className="mb-3 flex items-center justify-between">
@@ -169,7 +169,7 @@ export function OrderForm({
                 </div>
                 <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center">
-                  <button type="button" className="btn h-9 w-9 px-0" aria-label="Decrease" onClick={() => setLines((ls) => ls.map((x) => (x.productId === l.productId ? { ...x, qty: Math.max(1, x.qty - 1) } : x)))}><Minus size={16} /></button>
+                  <button type="button" className="btn h-11 w-11 px-0 md:h-9 md:w-9" aria-label="Decrease" onClick={() => setLines((ls) => ls.map((x) => (x.productId === l.productId ? { ...x, qty: Math.max(1, x.qty - 1) } : x)))}><Minus size={16} /></button>
                   <input
                     className="input h-9 w-14 text-center"
                     inputMode="numeric"
@@ -179,11 +179,11 @@ export function OrderForm({
                       setLines((ls) => ls.map((x) => (x.productId === l.productId ? { ...x, qty: n } : x)));
                     }}
                   />
-                  <button type="button" className="btn h-9 w-9 px-0" aria-label="Increase" onClick={() => setLines((ls) => ls.map((x) => (x.productId === l.productId ? { ...x, qty: Math.min(p.available ?? 1_000_000, x.qty + 1) } : x)))}><Plus size={16} /></button>
+                  <button type="button" className="btn h-11 w-11 px-0 md:h-9 md:w-9" aria-label="Increase" onClick={() => setLines((ls) => ls.map((x) => (x.productId === l.productId ? { ...x, qty: Math.min(p.available ?? 1_000_000, x.qty + 1) } : x)))}><Plus size={16} /></button>
                 </div>
                 <span className="flex items-center gap-2">
                   {showMoney && <span className="min-w-[4.5rem] text-right tabular-nums">{formatUSD(net(p.basePriceCents * l.qty))}</span>}
-                  <button type="button" className="btn h-9 px-2 text-red" aria-label="Remove" onClick={() => setLines((ls) => ls.filter((x) => x.productId !== l.productId))}><Trash2 size={16} /></button>
+                  <button type="button" className="btn h-11 w-11 px-0 text-red md:h-9 md:w-9" aria-label="Remove" onClick={() => setLines((ls) => ls.filter((x) => x.productId !== l.productId))}><Trash2 size={16} /></button>
                 </span>
                 </div>
               </li>
@@ -205,9 +205,9 @@ export function OrderForm({
       </section>
 
       {/* sticky summary bar (mobile bottom, desktop inline) */}
-      <div className="fixed inset-x-0 bottom-0 z-20 border-t-2 border-navy bg-white px-3 py-2 md:static md:border md:border-line md:p-3">
+      <div className="sticky bottom-[var(--partner-nav-height,0px)] z-20 border-t-2 border-navy bg-white px-3 py-2 md:bottom-0 md:border md:border-line md:p-3">
         {error && <p role="alert" className="mb-2 max-h-24 overflow-y-auto border-l-4 border-red bg-red/5 px-3 py-2 text-sm text-red">{error}</p>}
-        <div className="flex items-center justify-between gap-2">
+        <div className="grid gap-2 sm:flex sm:items-center sm:justify-between">
           {showMoney ? (
             <div className="min-w-0 text-xs md:text-sm">
               <div>
@@ -226,7 +226,7 @@ export function OrderForm({
           ) : (
             <div className="text-sm">{lines.length} line(s)</div>
           )}
-          <div className="flex shrink-0 gap-2">
+          <div className="grid grid-cols-2 gap-2 sm:flex sm:shrink-0">
             <button type="button" className="btn" disabled={pending || !lines.length} onClick={() => save(false)}>Save draft</button>
             <button type="button" className="btn-primary" disabled={pending || !lines.length || (mode === "existing" && !draft && !customerId)} onClick={() => save(true)}>
               {pending ? "Saving…" : "Submit order"}

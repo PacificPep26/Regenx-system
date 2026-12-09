@@ -2,6 +2,7 @@
 
 import { createPortal } from "react-dom";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useModal } from "./useModal";
 import { X } from "lucide-react";
 
 type Opts = {
@@ -12,7 +13,7 @@ type Opts = {
   /** when set, the dialog shows a text input (prompt mode) */
   input?: { label?: string; placeholder?: string; required?: boolean; multiline?: boolean };
 };
-type Pending = Opts & { resolve: (v: string | null) => void };
+type Pending = Opts & { id: number; resolve: (v: string | null) => void };
 
 /**
  * In-app replacement for window.confirm / window.prompt.
@@ -22,17 +23,18 @@ type Pending = Opts & { resolve: (v: string | null) => void };
  */
 export function useDialog() {
   const [pending, setPending] = useState<Pending | null>(null);
+  const nextId = useRef(0);
 
-  const ask = useCallback((o: Opts) => new Promise<string | null>((resolve) => setPending({ ...o, resolve })), []);
+  const ask = useCallback((o: Opts) => new Promise<string | null>((resolve) => setPending({ ...o, id: ++nextId.current, resolve })), []);
   const confirm = useCallback(async (o: Omit<Opts, "input">) => (await ask(o)) !== null, [ask]);
   const prompt = useCallback((o: Opts) => ask({ ...o, input: o.input ?? {} }), [ask]);
 
   const close = (v: string | null) => {
-    pending?.resolve(v);
     setPending(null);
+    pending?.resolve(v);
   };
 
-  return { dialog: pending ? <DialogView o={pending} onClose={close} /> : null, confirm, prompt };
+  return { dialog: pending ? <DialogView key={pending.id} o={pending} onClose={close} /> : null, confirm, prompt };
 }
 
 function DialogView({ o, onClose }: { o: Opts; onClose: (v: string | null) => void }) {
@@ -40,12 +42,10 @@ function DialogView({ o, onClose }: { o: Opts; onClose: (v: string | null) => vo
   const inputRef = useRef<HTMLInputElement & HTMLTextAreaElement>(null);
   const okRef = useRef<HTMLButtonElement>(null);
 
+  const modal = useModal();
   useEffect(() => {
     (o.input ? inputRef.current : okRef.current)?.focus();
-    const esc = (e: KeyboardEvent) => e.key === "Escape" && onClose(null);
-    window.addEventListener("keydown", esc);
-    return () => window.removeEventListener("keydown", esc);
-  }, [o.input, onClose]);
+  }, [o.input]);
 
   const blocked = !!o.input?.required && !value.trim();
   const submit = (e: React.FormEvent) => {
@@ -54,20 +54,14 @@ function DialogView({ o, onClose }: { o: Opts; onClose: (v: string | null) => vo
   };
 
   return createPortal(
-    <div className="fixed inset-0 z-[60] flex items-end justify-center bg-black/40 sm:items-center sm:p-4" onMouseDown={() => onClose(null)}>
-      <form
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="dlg-title"
-        onSubmit={submit}
-        onMouseDown={(e) => e.stopPropagation()}
-        className={`w-full border-t-4 bg-white sm:max-w-md sm:border ${o.danger ? "border-t-red" : "border-t-navy"} sm:border-line`}
-      >
+    <dialog ref={modal} role="dialog" aria-labelledby="dlg-title" onCancel={(e) => { e.preventDefault(); onClose(null); }} onClick={(e) => { if (e.target === e.currentTarget) onClose(null); }}
+      className="touch-dialog sheet-dialog fixed m-0 w-full max-w-none overflow-hidden bg-white text-gray-900 backdrop:bg-black/40 md:inset-0 md:m-auto md:max-w-md md:border md:border-line">
+      <form onSubmit={submit} className={`flex max-h-[inherit] flex-col border-t-4 ${o.danger ? "border-t-red" : "border-t-navy"}`}>
         <div className="flex items-start justify-between gap-2 px-4 pt-4">
           <h2 id="dlg-title" className="font-bold text-navy">{o.title}</h2>
           <button type="button" className="btn h-8 w-8 px-0" aria-label="Close" onClick={() => onClose(null)}><X size={16} /></button>
         </div>
-        <div className="space-y-3 px-4 py-3">
+        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain break-words px-4 py-3">
           {o.message && <p className="whitespace-pre-line text-sm text-gray-600">{o.message}</p>}
           {o.input && (
             <div>
@@ -80,12 +74,12 @@ function DialogView({ o, onClose }: { o: Opts; onClose: (v: string | null) => vo
             </div>
           )}
         </div>
-        <div className="flex justify-end gap-2 border-t border-line bg-soft px-4 py-3">
+        <div className="safe-footer flex shrink-0 justify-end gap-2 border-t border-line bg-soft px-4 pt-3">
           <button type="button" className="btn" onClick={() => onClose(null)}>Back</button>
           <button ref={okRef} className={o.danger ? "btn-danger" : "btn-primary"} disabled={blocked}>{o.confirmLabel ?? "OK"}</button>
         </div>
       </form>
-    </div>,
+    </dialog>,
     document.body,
   );
 }

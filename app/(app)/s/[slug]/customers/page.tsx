@@ -78,8 +78,8 @@ export default async function CustomersPage({ params, searchParams }: { params: 
             {rows.map((c) => (
               <li key={c.id}>
                 <Link href={`/s/${slug}/customers/${c.id}`} className="block p-3 active:bg-soft">
-                  <div className="flex justify-between font-semibold text-navy"><span>{c.name}</span><span className="text-xs text-gray-500">{c._count.orders} orders</span></div>
-                  <div className="text-sm">{c.email}{c.phone ? ` · ${c.phone}` : ""}</div>
+                  <div className="flex justify-between gap-2 font-semibold text-navy"><span className="min-w-0 break-words">{c.name}</span><span className="shrink-0 text-xs text-gray-500">{c._count.orders} orders</span></div>
+                  <div className="break-words text-sm">{c.email}{c.phone ? ` · ${c.phone}` : ""}</div>
                   <div className="text-xs text-gray-500">{c.city}, {c.region} {c.postalCode}{c.tags.length ? ` · ${c.tags.join(", ")}` : ""}</div>
                 </Link>
               </li>

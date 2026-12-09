@@ -13,7 +13,7 @@ import type { PickProduct } from "./OrderForm";
 type Line = { productId: string; qty: number };
 
 /** Inventory order: pick products and quantities for the store's own stock (no customer, no address). */
-export function InventoryForm({ storeId, slug, discountBps, creditCents, reorder, onDone }: { storeId: string; slug: string; discountBps: number; creditCents: number; reorder?: string; onDone?: () => void }) {
+export function InventoryForm({ storeId, slug, discountBps, creditCents, reorder, inModal, onDone }: { storeId: string; slug: string; discountBps: number; creditCents: number; reorder?: string; inModal?: boolean; onDone?: () => void }) {
   const router = useRouter();
   const { dialog, confirm } = useDialog();
   const [pending, start] = useTransition();
@@ -46,7 +46,6 @@ export function InventoryForm({ storeId, slug, discountBps, creditCents, reorder
         if (p) setQty(p, boxSize(p.name));
       })
       .catch(() => {});
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reorder, slug]);
 
   // Invoice shown before charging: list prices, then the first-purchase discount, then the total.
@@ -73,7 +72,7 @@ export function InventoryForm({ storeId, slug, discountBps, creditCents, reorder
   };
 
   return (
-    <div className="space-y-4 pb-24 md:pb-0">
+    <div className="flex flex-1 flex-col gap-4">
       {dialog}
       <section className="panel p-3 md:p-4">
         <h2 className="mb-3 font-semibold text-navy">Products for your inventory</h2>
@@ -95,13 +94,13 @@ export function InventoryForm({ storeId, slug, discountBps, creditCents, reorder
                 </div>
                 <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center">
-                  <button type="button" className="btn h-9 w-9 px-0" aria-label="Decrease" onClick={() => setQty(p, l.qty - per)}><Minus size={16} /></button>
+                  <button type="button" className="btn h-11 w-11 px-0 md:h-9 md:w-9" aria-label="Decrease" onClick={() => setQty(p, l.qty - per)}><Minus size={16} /></button>
                   <input className="input h-9 w-16 text-center" inputMode="numeric" value={boxes} onChange={(e) => setQty(p, (parseInt(e.target.value) || 1) * per)} aria-label={`Quantity of ${boxLabel(p.name)}s`} />
-                  <button type="button" className="btn h-9 w-9 px-0" aria-label="Increase" onClick={() => setQty(p, l.qty + per)}><Plus size={16} /></button>
+                  <button type="button" className="btn h-11 w-11 px-0 md:h-9 md:w-9" aria-label="Increase" onClick={() => setQty(p, l.qty + per)}><Plus size={16} /></button>
                 </div>
                 <span className="flex items-center gap-2">
                   <span className="min-w-[4.5rem] text-right tabular-nums">{formatUSD(p.basePriceCents * l.qty)}</span>
-                  <button type="button" className="btn h-9 px-2 text-red" aria-label="Remove" onClick={() => setQty(p, 0)}><Trash2 size={16} /></button>
+                  <button type="button" className="btn h-11 w-11 px-0 text-red md:h-9 md:w-9" aria-label="Remove" onClick={() => setQty(p, 0)}><Trash2 size={16} /></button>
                 </span>
                 </div>
               </li>
@@ -114,9 +113,9 @@ export function InventoryForm({ storeId, slug, discountBps, creditCents, reorder
         <label className="label">Notes</label>
         <input className="input" value={notes} onChange={(e) => setNotes(e.target.value)} />
       </section>
-      <div className="fixed inset-x-0 bottom-0 z-20 border-t-2 border-navy bg-white px-3 py-2 md:static md:border md:border-line md:p-3">
-        {error && <p role="alert" className="mb-2 border-l-4 border-red bg-red/5 px-3 py-2 text-sm text-red">{error}</p>}
-        <div className="flex items-center justify-between gap-2">
+      <div className={`sticky z-20 mt-auto border-t-2 border-navy bg-white px-3 pt-2 md:bottom-0 md:border md:border-line md:p-3 ${inModal ? "safe-footer bottom-0" : "bottom-[var(--partner-nav-height,0px)] pb-2"}`}>
+        {error && <p role="alert" className="mb-2 max-h-24 overflow-y-auto border-l-4 border-red bg-red/5 px-3 py-2 text-sm text-red">{error}</p>}
+        <div className="grid gap-2 sm:flex sm:items-center sm:justify-between">
           <div className="text-xs md:text-sm">
             <div>Subtotal <b className="tabular-nums">{formatUSD(subtotal)}</b></div>
             {discountBps > 0 && <div className="text-gray-500">First purchase −{discountBps / 100}% is applied at confirmation</div>}

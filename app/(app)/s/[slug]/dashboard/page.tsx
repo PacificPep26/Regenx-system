@@ -98,9 +98,9 @@ export default async function StoreDashboard({ params, searchParams }: { params:
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
         {/* 1. what needs attention: deposit + order pipeline */}
-        <section className="panel p-3 lg:col-span-2">
+        <section className="panel min-w-0 p-3 xl:col-span-2">
           {canSeeMoney && (
             <>
               <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-2">
@@ -129,7 +129,7 @@ export default async function StoreDashboard({ params, searchParams }: { params:
                   {user.role === "PARTNER_OWNER" && <TopUpButton className="h-8 px-2 text-xs" storeId={store.id} suggested={Math.max(replenish, bal.OUTSTANDING + bal.SHIPPING)} pending={topUpPending} />}
                 </div>
               )}
-              <dl className="mt-2 grid grid-cols-3 gap-x-2 text-sm sm:gap-x-3">
+              <dl className="mt-3 grid grid-cols-2 gap-3 text-sm sm:grid-cols-3">
                 {store.inventoryMode && <Fact label="Inventory" tone="line">{invUnits}u · <Money cents={invValue} /></Fact>}
                 <Fact label="Goods / week" tone="line"><Money cents={weekGoods} /></Fact>
                 <Fact label="Shipping / week" tone="line"><Money cents={weekShipping} /></Fact>
@@ -140,7 +140,7 @@ export default async function StoreDashboard({ params, searchParams }: { params:
           {(outCount > 0 || lowCount > 0 || heldInv > 0 || (canSeeMoney && bal.OUTSTANDING > 0)) && (
             <ul className={`space-y-1 text-sm ${canSeeMoney ? "mt-3 border-t border-line pt-3" : ""}`} aria-label="Needs attention">
               {(outCount > 0 || lowCount > 0) && (
-                <li><Link href={`${base}/inventory?stock=low`} className="flex items-center justify-between gap-2 border-l-4 border-red bg-red/5 px-2 py-1.5 hover:bg-hover">
+                <li><Link href={`${base}/inventory?status=attention`} className="flex items-center justify-between gap-2 border-l-4 border-red bg-red/5 px-2 py-1.5 hover:bg-hover">
                   <span>{outCount > 0 && <b className="text-red">{outCount} out of stock</b>}{outCount > 0 && lowCount > 0 && " · "}{lowCount > 0 && <b className="text-warn">{lowCount} running low</b>}</span>
                   <span className="text-xs text-navy">View →</span>
                 </Link></li>
@@ -157,9 +157,9 @@ export default async function StoreDashboard({ params, searchParams }: { params:
               )}
             </ul>
           )}
-          <div className={`grid grid-cols-5 gap-1 text-center ${canSeeMoney || outCount > 0 || lowCount > 0 || heldInv > 0 ? "mt-3 border-t border-line pt-3" : ""}`}>
+          <div className={`grid grid-cols-3 gap-2 text-center sm:grid-cols-5 ${canSeeMoney || outCount > 0 || lowCount > 0 || heldInv > 0 ? "mt-3 border-t border-line pt-3" : ""}`}>
             {STATUSES.map((s) => (
-              <Link key={s} href={`${base}/orders?status=${s}`} className="px-0.5 py-1 hover:bg-hover">
+              <Link key={s} href={`${base}/orders?status=${s}`} className="min-h-11 border border-line bg-soft px-1 py-2 hover:bg-hover">
                 <div className={`text-lg font-bold leading-none ${s === "ON_HOLD" && counts[s] ? "text-red" : ""}`}>{counts[s] ?? 0}</div>
                 <div className="mt-1 text-[9px] font-semibold uppercase tracking-wide text-gray-500 sm:text-[10px]">{s === "ON_HOLD" ? "On hold" : s === "APPROVED" ? "Received" : s.charAt(0) + s.slice(1).toLowerCase()}</div>
               </Link>
@@ -175,19 +175,24 @@ export default async function StoreDashboard({ params, searchParams }: { params:
           ) : (
             <div className="border border-line">
               {canSeePrices && (
-                <div className="grid grid-cols-[1fr_5.5rem_3.75rem_3.25rem] gap-2 border-b border-line bg-soft px-3 py-1 text-[9px] font-semibold uppercase tracking-wide text-gray-500">
-                  <span>Order</span><span className="justify-self-end">Status</span><span className="justify-self-end">Goods</span><span className="justify-self-end">Ship</span>
+                <div className="hidden grid-cols-[minmax(0,1fr)_5.5rem_4.5rem_4rem] gap-2 border-b border-line bg-soft px-3 py-2 text-right text-[10px] font-semibold uppercase text-gray-600 sm:grid">
+                  <span className="text-left">Order</span><span>Status</span><span>Goods</span><span>Ship</span>
                 </div>
               )}
               <ul className="divide-y divide-line">
                 {recent.slice(0, 5).map((o) => (
                   <li key={o.id}>
-                    {/* fixed columns so statuses and amounts line up row to row */}
-                    <Link href={`${base}/orders/${o.id}`} className={`grid items-center gap-2 px-3 py-2 text-sm hover:bg-hover ${canSeePrices ? "grid-cols-[1fr_5.5rem_3.75rem_3.25rem]" : "grid-cols-[1fr_5.5rem]"}`}>
-                      <span className="min-w-0 truncate"><b className="text-navy">#{o.number}</b> {o.customer.name}</span>
+                    <Link href={`${base}/orders/${o.id}`} className={`grid min-h-11 grid-cols-[minmax(0,1fr)_auto] items-start gap-x-2 gap-y-1 px-3 py-3 text-sm hover:bg-hover ${canSeePrices ? "sm:grid-cols-[minmax(0,1fr)_5.5rem_4.5rem_4rem]" : ""}`}>
+                      <span className="min-w-0 break-words"><b className="text-navy">#{o.number}</b> {o.customer.name}</span>
                       <span className="justify-self-end"><Badge value={o.status} /></span>
-                      {canSeePrices && <Money cents={o.totalCents} className="justify-self-end text-right text-xs" />}
-                      {canSeePrices && (o.shippingFeeCents != null ? <Money cents={o.shippingFeeCents} className="justify-self-end text-right text-xs text-gray-600" /> : <span className="justify-self-end text-xs text-gray-300">—</span>)}
+                      {canSeePrices && (
+                        <>
+                          <span className="text-xs text-gray-600 sm:justify-self-end sm:text-right"><span className="sm:sr-only">Goods </span><Money cents={o.totalCents} /></span>
+                          <span className="text-right text-xs text-gray-600">
+                            {o.shippingFeeCents != null ? <><span className="sm:sr-only">Shipping </span><Money cents={o.shippingFeeCents} /></> : <span className="hidden sm:inline">—</span>}
+                          </span>
+                        </>
+                      )}
                     </Link>
                   </li>
                 ))}

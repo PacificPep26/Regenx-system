@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Flame, Minus, Plus, Search, X } from "lucide-react";
 import { formatUSD } from "@/lib/money";
 import { boxLabel, boxSize } from "@/lib/productKind";
+import { useModal } from "./useModal";
 import type { PickProduct } from "./OrderForm";
 
 type Item = PickProduct & { hits?: number; flag?: "out" | "low" | null; available?: number | null };
@@ -45,7 +46,6 @@ export function ProductPicker({
   const [hasMore, setHasMore] = useState(false);
   const [page, setPage] = useState(0);
   const [loading, setLoading] = useState(true);
-  const input = useRef<HTMLInputElement>(null);
   const sentinel = useRef<HTMLLIElement>(null); // scrolled into view -> load the next page
   const seq = useRef(0); // ignore responses that arrive out of order
 
@@ -78,17 +78,7 @@ export function ProductPicker({
     return () => io.disconnect();
   }, [hasMore, loading, page, q, load, items.length]);
 
-  useEffect(() => {
-    input.current?.focus();
-    const esc = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", esc);
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      window.removeEventListener("keydown", esc);
-      document.body.style.overflow = prev;
-    };
-  }, [onClose]);
+  const modal = useModal();
 
   const nChosen = [...qty.values()].filter(Boolean).length;
   const units = [...qty.values()].reduce((s, n) => s + n, 0);
@@ -98,9 +88,9 @@ export function ProductPicker({
   const row = (p: Item) => {
     const n = (qty.get(p.id) ?? 0) / per(p); // boxes in box mode, otherwise single units
     return (
-      <li key={p.id} className={`flex items-center gap-2 px-3 py-2 text-sm ${n ? "bg-red/5" : ""}`}>
-        <div className="min-w-0 flex-1">
-          <div className="truncate font-medium">{p.name} <span className="font-normal text-gray-500">{p.strength}</span></div>
+      <li key={p.id} className={`flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-3 text-sm md:flex-nowrap ${n ? "bg-red/5" : ""}`}>
+        <div className="min-w-0 basis-full md:flex-1">
+          <div className="break-words font-medium">{p.name} <span className="font-normal text-gray-500">{p.strength}</span></div>
           {(p.available != null || (!stockOnly && (p.flag || p.hits))) && (
             <div className="mt-0.5 flex items-center gap-x-2 text-xs text-gray-400">
               {p.available != null && (
@@ -121,20 +111,22 @@ export function ProductPicker({
           )}
         </div>
         {showMoney && (
-          <div className="shrink-0 text-right text-xs font-semibold tabular-nums text-navy">
+          <div className="shrink-0 text-left text-sm font-semibold md:text-right tabular-nums text-navy">
             {formatUSD(net(p.basePriceCents * per(p)))}
             {boxMode && <div className="text-[10px] font-normal text-gray-400">per {boxLabel(p.name)}</div>}
           </div>
         )}
-        {n === 0 ? (
-          <button type="button" className="btn h-9 w-9 px-0" aria-label={`Add ${p.name} ${p.strength}`} onClick={() => setQty(p, per(p))}><Plus size={16} /></button>
-        ) : (
-          <div className="flex items-center">
-            <button type="button" className="btn h-9 w-9 px-0" aria-label="Decrease" onClick={() => setQty(p, (n - 1) * per(p))}><Minus size={14} /></button>
-            <input className="input h-9 w-14 text-center" inputMode="numeric" value={n} onChange={(e) => setQty(p, (parseInt(e.target.value) || 0) * per(p))} aria-label={`Quantity ${p.name} ${p.strength}`} />
-            <button type="button" className="btn h-9 w-9 px-0" aria-label="Increase" onClick={() => setQty(p, (n + 1) * per(p))}><Plus size={14} /></button>
-          </div>
-        )}
+        <div className="ml-auto md:ml-0">
+          {n === 0 ? (
+            <button type="button" className="btn h-11 w-11 px-0 lg:h-9 lg:w-9" aria-label={`Add ${p.name} ${p.strength}`} onClick={() => setQty(p, per(p))}><Plus size={16} /></button>
+          ) : (
+            <div className="flex items-center">
+              <button type="button" className="btn h-11 w-11 px-0 lg:h-9 lg:w-9" aria-label="Decrease" onClick={() => setQty(p, (n - 1) * per(p))}><Minus size={14} /></button>
+              <input className="input h-11 w-14 text-center lg:h-9" inputMode="numeric" value={n} onChange={(e) => setQty(p, (parseInt(e.target.value) || 0) * per(p))} aria-label={`Quantity ${p.name} ${p.strength}`} />
+              <button type="button" className="btn h-11 w-11 px-0 lg:h-9 lg:w-9" aria-label="Increase" onClick={() => setQty(p, (n + 1) * per(p))}><Plus size={14} /></button>
+            </div>
+          )}
+        </div>
       </li>
     );
   };
@@ -144,17 +136,18 @@ export function ProductPicker({
   );
 
   return createPortal(
-    <div className="fixed inset-0 z-[60] flex items-end justify-center bg-black/40 sm:items-center sm:p-4" onMouseDown={onClose}>
-      <div role="dialog" aria-modal="true" aria-label="Add products" onMouseDown={(e) => e.stopPropagation()} className="flex h-[92dvh] w-full flex-col border-t-4 border-t-navy bg-white sm:h-[85dvh] sm:max-w-2xl sm:border sm:border-line sm:border-t-navy">
+    <dialog ref={modal} role="dialog" aria-label="Add products" onCancel={(e) => { e.preventDefault(); onClose(); }} onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
+      className="touch-dialog full-phone-dialog fixed m-0 w-full max-w-none overflow-hidden bg-white text-navy backdrop:bg-black/40 md:inset-0 md:m-auto md:h-[85dvh] md:max-w-2xl md:border md:border-line">
+      <div className="flex h-full min-h-0 flex-col border-t-4 border-t-navy">
         <div className="flex items-center justify-between gap-2 border-b border-line px-3 py-2">
           <h2 className="font-bold text-navy">Add products</h2>
-          <button type="button" className="btn h-8 w-8 px-0" aria-label="Close" onClick={onClose}><X size={16} /></button>
+          <button type="button" className="btn h-11 w-11 px-0" aria-label="Close" onClick={onClose}><X size={16} /></button>
         </div>
 
         <div className="flex gap-2 border-b border-line p-3">
           <div className="relative min-w-0 flex-1">
             <Search size={16} className="pointer-events-none absolute left-3 top-3 text-gray-400" />
-            <input ref={input} className="input pl-9" type="search" placeholder="Search name, strength, SKU, code…" value={q} onChange={(e) => setQ(e.target.value)} />
+            <input className="input pl-9" type="search" aria-label="Search products" placeholder="Search products…" value={q} onChange={(e) => setQ(e.target.value)} />
           </div>
           <button type="button" className={`btn ${onlyChosen ? "border-navy bg-navy text-white hover:bg-navy" : ""}`} onClick={() => setOnlyChosen(!onlyChosen)}>
             Selected{nChosen ? ` (${nChosen})` : ""}
@@ -164,12 +157,12 @@ export function ProductPicker({
         {!onlyChosen && (
           <div className="flex border-b border-line text-sm font-semibold" role="tablist">
             {([["vial", "Vials"], ["pen", "Pens & kits"]] as const).map(([k, label]) => (
-              <button key={k} type="button" role="tab" aria-selected={kind === k} onClick={() => setKind(k)} className={`flex-1 border-b-4 px-3 py-2 ${kind === k ? "border-red text-navy" : "border-transparent text-gray-500 hover:bg-hover"}`}>{label}</button>
+              <button key={k} type="button" role="tab" aria-selected={kind === k} onClick={() => setKind(k)} className={`min-h-11 flex-1 border-b-4 px-3 py-2 ${kind === k ? "border-red text-navy" : "border-transparent text-gray-500 hover:bg-hover"}`}>{label}</button>
             ))}
           </div>
         )}
 
-        <ul className="flex-1 divide-y divide-line overflow-y-auto">
+        <ul className="min-h-0 flex-1 divide-y divide-line overflow-y-auto overscroll-contain">
           {onlyChosen ? (
             <>
               {selected.map(row)}
@@ -188,12 +181,12 @@ export function ProductPicker({
           )}
         </ul>
 
-        <div className="flex items-center justify-between gap-2 border-t border-line bg-soft px-3 py-3">
+        <div className="flex items-center justify-between safe-footer shrink-0 gap-2 border-t border-line bg-soft px-3 pt-3">
           <span className="text-sm text-gray-600">{nChosen} product(s) · {boxMode ? [...chosen.values()].reduce((t, p) => t + (qty.get(p.id) ?? 0) / boxSize(p.name), 0) : units} {boxMode ? "box/kit(s)" : "unit(s)"}</span>
           <button type="button" className="btn-primary" onClick={onClose}>Done</button>
         </div>
       </div>
-    </div>,
+    </dialog>,
     document.body,
   );
 }

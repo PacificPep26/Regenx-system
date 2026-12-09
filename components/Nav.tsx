@@ -6,19 +6,20 @@ import { useEffect, useRef, useState } from "react";
 import type { Role } from "@prisma/client";
 import {
   Bell, Menu, X, LayoutDashboard, Gauge, Truck, Store, FileText, Package, Search,
-  Contact, Boxes, BarChart3, ChevronDown, Wallet, ShieldCheck, UserRound, LogOut, type LucideIcon,
+  Contact, Boxes, Ellipsis, BarChart3, ChevronDown, Wallet, ShieldCheck, UserRound, LogOut, type LucideIcon,
 } from "lucide-react";
 import { logout } from "@/app/actions/auth";
 import { NotificationBell } from "./NotificationBell";
 import type { Unread } from "@/lib/notify";
 
-export type NavStore = { id: string; slug: string; name: string; health: "green" | "yellow" | "red" | "grey"; showMoney: boolean; newOrders: number };
+export type NavStore = { id: string; slug: string; name: string; health: "green" | "yellow" | "red" | "grey"; showMoney: boolean; inventoryMode: boolean; newOrders: number };
 
 const DOT = { green: "bg-ok", yellow: "bg-warn", red: "bg-red", grey: "bg-gray-300" };
 type Item = [href: string, label: string, icon: LucideIcon];
 
 export function Nav({ role, userName, stores, totalStores = stores.length, unread, legacyStock = false }: { role: Role; userName: string; stores: NavStore[]; totalStores?: number; unread: Unread; legacyStock?: boolean }) {
   const [open, setOpen] = useState(false);
+  const drawer = useRef<HTMLElement>(null);
   const path = usePathname();
   const [live, setLive] = useState<Unread & { newOrders?: Record<string, number> }>(unread);
   const [toast, setToast] = useState<{ title: string; link: string | null } | null>(null);
@@ -73,7 +74,7 @@ export function Nav({ role, userName, stores, totalStores = stores.length, unrea
     role === "ADMIN"
       ? [["/overview", "Home", LayoutDashboard], ["/fulfillment", "Orders to ship", Truck], ["/reports", "Reports", BarChart3]]
       : role === "FULFILLMENT"
-        ? [["/gp", "Home", Gauge], ["/inventory", "Inventory", Boxes], ["/earnings", "Earnings", Wallet]]
+        ? [["/gp", "Home", Gauge], ["/fulfillment", "Orders to ship", Truck], ["/inventory", "Inventory", Boxes], ["/earnings", "Earnings", Wallet]]
         : [["/catalog", "Price list", Package]];
   const manage: Item[] =
     role === "ADMIN"
@@ -95,7 +96,8 @@ export function Nav({ role, userName, stores, totalStores = stores.length, unrea
       <Link
         key={href}
         href={href}
-        className={`flex items-center gap-2.5 border-l-4 py-2 pr-3 text-sm ${indent ? "pl-8" : "pl-4"} ${
+        onClick={() => setOpen(false)}
+        className={`flex items-center gap-2.5 border-l-4 py-2 pr-3 text-sm ${isPartner ? "min-h-11 lg:min-h-0" : ""} ${indent ? "pl-8" : "pl-4"} ${
           active ? "border-red bg-soft font-semibold text-navy" : "border-transparent text-gray-700 hover:bg-hover"
         }`}
       >
@@ -105,33 +107,88 @@ export function Nav({ role, userName, stores, totalStores = stores.length, unrea
       </Link>
     );
   };
+  const partnerStore = isPartner ? stores[0] : undefined;
+  const base = partnerStore ? `/s/${partnerStore.slug}` : "";
+  const within = (href: string) => path === href || path.startsWith(href + "/");
+  const shortcuts: Item[] = partnerStore ? [
+    [`${base}/dashboard`, "Dashboard", LayoutDashboard],
+    ...((partnerStore.inventoryMode ? [[`${base}/inventory`, "Inventory", Boxes]] : []) as Item[]),
+    [`${base}/orders`, "Orders", FileText],
+  ] : isPartner ? [] : [
+    [role === "ADMIN" ? "/overview" : "/gp", "Home", LayoutDashboard],
+    ["/fulfillment", "Orders", Truck],
+    ["/inventory", "Inventory", Boxes],
+  ];
+  const mobileMoreActive = !shortcuts.some(([href]) => within(href));
+  const desktopOnly = "lg:hidden";
+  useEffect(() => {
+    const panel = drawer.current;
+    if (!open || !panel) return;
+    const compact = window.matchMedia("(width < 64rem)");
+    if (!compact.matches) return;
+    const trigger = document.activeElement;
+    const close = panel.querySelector<HTMLButtonElement>('button[aria-label="Close menu"]');
+    close?.focus();
+    const onResize = () => { if (!compact.matches) setOpen(false); };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setOpen(false);
+        return;
+      }
+      if (event.key !== "Tab") return;
+      const links = [...panel.querySelectorAll<HTMLElement>("a[href], button, input, summary")]
+        .filter((node) => node.getClientRects().length);
+      const edge = event.shiftKey ? links[0] : links.at(-1);
+      if (document.activeElement === edge) {
+        event.preventDefault();
+        (event.shiftKey ? links.at(-1) : links[0])?.focus();
+      }
+    };
+    compact.addEventListener("change", onResize);
+    panel.addEventListener("keydown", onKeyDown);
+    return () => {
+      compact.removeEventListener("change", onResize);
+      panel.removeEventListener("keydown", onKeyDown);
+      if (trigger instanceof HTMLElement && trigger.isConnected && compact.matches) trigger.focus();
+    };
+  }, [open]);
   const bell = <NotificationBell unread={live.notifications} />;
 
   return (
     <>
-      <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b-2 border-red bg-white px-4 print:hidden md:hidden">
+      <header className={`sticky top-0 z-30 flex h-14 items-center justify-between border-b-2 border-red bg-white px-4 print:hidden ${desktopOnly}`}>
         <Link href="/" className="font-bold tracking-wide text-navy">REGENX</Link>
         <div className="flex gap-2">
           {bell}
-          <button className="btn h-9 w-9 px-0" aria-label="Menu" aria-expanded={open} onClick={() => setOpen(!open)}>
+          <button className={`btn h-11 w-11 px-0 ${shortcuts.length ? "hidden md:inline-flex" : ""}`} aria-label="Menu" aria-controls="main-drawer" aria-expanded={open} onClick={() => setOpen(!open)}>
             {open ? <X size={18} /> : <Menu size={18} />}
           </button>
         </div>
       </header>
-      {open && <div className="fixed inset-0 z-30 bg-black/30 md:hidden" onClick={() => setOpen(false)} />}
+      {open && <div className={`fixed inset-0 z-30 bg-black/30 ${desktopOnly}`} onClick={() => setOpen(false)} />}
       <aside
-        className={`fixed inset-y-0 left-0 z-40 flex w-72 flex-col overflow-hidden border-r border-line bg-white transition-transform print:hidden md:sticky md:top-0 md:h-dvh md:w-60 md:translate-x-0 ${
-          open ? "translate-x-0" : "-translate-x-full"
-        }`}
+        ref={drawer}
+        id="main-drawer"
+        className={`fixed inset-y-0 left-0 z-40 flex w-72 max-w-[90vw] flex-col overflow-hidden border-r border-line bg-white transition-transform print:hidden lg:visible lg:sticky lg:top-0 lg:h-dvh lg:w-60 lg:translate-x-0 ${open ? "translate-x-0" : "invisible -translate-x-full"}`}
       >
         <div className="flex items-center justify-between border-b-2 border-red px-4 py-4">
           <div>
             <div className="font-bold tracking-wide text-navy">REGENX</div>
             <div className="text-xs text-gray-500">Distribution &amp; Fulfillment</div>
           </div>
-          <div className="hidden md:block">{bell}</div>
+          <div className="hidden lg:block">{bell}</div>
+          <button type="button" className={`btn h-11 w-11 px-0 ${desktopOnly}`} aria-label="Close menu" onClick={() => setOpen(false)}><X size={18} /></button>
         </div>
         <nav className="min-h-0 flex-1 overflow-y-auto py-2">
+          {partnerStore && (
+            <div className="border-b border-line pb-2 lg:hidden">
+              {[
+                ...shortcuts,
+                [`${base}/customers`, "Customers", Contact] as Item,
+                [`${base}/${partnerStore.showMoney ? "ledger" : "plan"}`, "Store account", Wallet] as Item,
+              ].map((item) => link(item))}
+            </div>
+          )}
           {primary.map((it) => link(it))}
           {stores.length > 0 && (
             <Wrap {...(isPartner ? {} : { open: true })} className="group mt-2">
@@ -175,7 +232,7 @@ export function Nav({ role, userName, stores, totalStores = stores.length, unrea
             </Wrap>
           )}
         </nav>
-        <div className="shrink-0 border-t border-line py-2">
+        <div className="safe-footer shrink-0 border-t border-line pt-2">
           {manage.length > 0 && (
             <details key={manageActive ? "open" : "closed"} open={manageActive} className="group">
               <summary className="flex cursor-pointer list-none items-center justify-between px-4 py-2 text-[11px] font-semibold uppercase tracking-wide text-gray-500 hover:bg-hover [&::-webkit-details-marker]:hidden">
@@ -194,6 +251,22 @@ export function Nav({ role, userName, stores, totalStores = stores.length, unrea
           </form>
         </div>
       </aside>
+      {shortcuts.length > 0 && (
+        <nav aria-label={isPartner ? "Store navigation" : "Operations navigation"} className="app-bottom fixed inset-x-0 bottom-0 z-30 flex border-t border-line bg-white md:hidden print:hidden">
+          {shortcuts.map(([href, label, Icon]) => (
+            <Link key={href} href={href} onClick={() => setOpen(false)} aria-current={within(href) ? "page" : undefined}
+              className={`flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-1 border-t-2 text-xs font-semibold ${within(href) ? "border-red bg-soft text-navy" : "border-transparent text-gray-600"}`}>
+              <Icon size={19} aria-hidden />
+              {label}
+            </Link>
+          ))}
+          <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} aria-controls="main-drawer"
+            className={`flex min-h-14 flex-1 flex-col items-center justify-center gap-1 border-t-2 text-xs font-semibold ${open || mobileMoreActive ? "border-red bg-soft text-navy" : "border-transparent text-gray-600"}`}>
+            <Ellipsis size={19} aria-hidden />
+            More
+          </button>
+        </nav>
+      )}
       {toast && (
         <div role="status" className="fixed right-3 top-16 z-[70] w-[calc(100vw-1.5rem)] max-w-sm border border-line border-l-4 border-l-red bg-white p-3 shadow-lg md:top-3">
           <div className="flex items-start gap-2">

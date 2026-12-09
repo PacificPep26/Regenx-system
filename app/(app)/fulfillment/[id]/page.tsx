@@ -46,39 +46,15 @@ export default async function FulfillmentOrder({ params }: { params: Promise<{ i
           <p className="whitespace-pre-wrap">{o.store.labelNotes}</p>
         </section>
       )}
-      {inv && (
-        <section className={`mb-3 border p-3 text-sm print:hidden ${invBlocked ? "border-red bg-red/5" : "border-line bg-white"}`}>
-          <h3 className="label">{o.store.name} stock at GP{open ? (invBlocked ? " · not enough to ship" : " · ready to ship") : ""}</h3>
-          <ul className="divide-y divide-line">
-            {o.items.map((i) => {
-              const have = inv.get(i.productId)?.onHand ?? 0;
-              return (
-                <li key={i.id} className="flex items-center justify-between gap-2 py-1">
-                  <span className="min-w-0 truncate">{i.product.name} <span className="text-gray-500">{i.product.strength}</span></span>
-                  <span className={`shrink-0 tabular-nums ${open && have < i.qty ? "font-bold text-red" : ""}`}>
-                    {open ? `need ${i.qty} · in stock ${have}` : `shipped ${i.qty}`}{open && have >= i.qty ? ` → ${have - i.qty} after` : ""}
-                  </span>
-                </li>
-              );
-            })}
-          </ul>
-        </section>
-      )}
-      {!inv && check.length > 0 && o.status !== "SHIPPED" && o.status !== "DELIVERED" && o.status !== "CANCELLED" && (
-        <section className={`mb-3 border p-3 text-sm print:hidden ${blocked ? "border-red bg-red/5" : "border-line bg-white"}`}>
-          <h3 className="label">Stock check{blocked ? " · cannot ship yet" : " · ready"}</h3>
-          <ul className="divide-y divide-line">
-            {check.map(({ i, l }) => (
-              <li key={i.id} className="flex items-center justify-between gap-2 py-1">
-                <span className="min-w-0 truncate">{i.product.name} <span className="text-gray-500">{i.product.strength}</span></span>
-                <span className={`shrink-0 tabular-nums ${l.onHand < i.qty ? "font-bold text-red" : ""}`}>need {i.qty} · on hand {l.onHand}</span>
-              </li>
-            ))}
-          </ul>
-        </section>
+      {open && (inv || check.length > 0) && (
+        <p className={`mb-3 border-l-4 px-3 py-2 text-sm print:hidden ${(inv ? invBlocked : blocked) ? "border-red bg-red/5 text-red" : "border-ok bg-soft text-navy"}`}>
+          {inv ? `${o.store.name} stock at GP` : "Legacy GP stock"} · {(inv ? invBlocked : blocked) ? "Stock shortage" : "Stock available"}
+        </p>
       )}
       <OrderDetail
         o={o}
+        operations
+        stockCheck={open ? new Map(inv ? o.items.map((i) => [i.productId, inv.get(i.productId)?.onHand ?? 0]) : check.map(({ i, l }) => [i.productId, l.onHand])) : undefined}
         showMoney={u.role === "ADMIN"}
         gpFee={u.role === "FULFILLMENT"}
         showLedger={false}

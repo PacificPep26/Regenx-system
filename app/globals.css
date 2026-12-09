@@ -63,3 +63,53 @@ body {
 @utility td {
   @apply border-b border-line px-3 py-2 text-sm;
 }
+
+@media (width < 48rem) {
+  .app-shell:has(.app-bottom) {
+    --partner-nav-height: calc(3.5625rem + env(safe-area-inset-bottom));
+  }
+
+  .app-shell .app-main {
+    padding-bottom: calc(1rem + var(--partner-nav-height, 0px));
+  }
+
+  .app-bottom {
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+
+}
+
+@media (width < 64rem) and (pointer: coarse), (width < 48rem) {
+  :where(.app-shell, .touch-dialog) :is(.btn, .btn-primary, .btn-danger, .input) {
+    min-height: 2.75rem;
+  }
+
+  :where(.app-shell, .touch-dialog) :is(input:not([type="checkbox"]), select, textarea) {
+    font-size: 1rem;
+  }
+}
+
+@utility safe-footer {
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+}
+
+html:has(dialog.touch-dialog[open]) {
+  overflow: hidden;
+}
+
+.sheet-dialog {
+  max-height: min(90dvh, var(--dialog-height, 90dvh));
+}
+
+@media (width < 48rem) {
+  .full-phone-dialog {
+    top: var(--dialog-top, 0px);
+    height: var(--dialog-height, 100dvh);
+    max-height: none;
+  }
+
+  .sheet-dialog {
+    top: auto;
+    bottom: max(0px, calc(100dvh - var(--dialog-height, 100dvh) - var(--dialog-top, 0px)));
+  }
+}

@@ -39,12 +39,13 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     name: s.name,
     health: s.status === "ACTIVE" ? health({ CREDIT: s.creditCents, OUTSTANDING: s.outstandingCents, SHIPPING: s.shippingCents }, s.requiredBalanceCents, overdue.has(s.id)) : "grey",
     showMoney: user.role !== "FULFILLMENT" && !(user.role === "PARTNER_STAFF" && s.hideAmountsFromStaff),
+    inventoryMode: s.inventoryMode,
     newOrders: fresh.get(s.id) ?? 0,
   }));
   return (
-    <div className="min-h-dvh md:flex">
+    <div className="app-shell min-h-dvh lg:flex">
       <Nav role={user.role} userName={user.name} stores={stores} totalStores={total} unread={unread} legacyStock={user.role !== "PARTNER_OWNER" && user.role !== "PARTNER_STAFF" ? await hasLegacyStores() : false} />
-      <main className="min-w-0 flex-1 px-4 py-4 md:px-8 md:py-6">{children}</main>
+      <main className="app-main min-w-0 flex-1 px-4 py-4 md:px-8 md:py-6">{children}</main>
     </div>
   );
 }

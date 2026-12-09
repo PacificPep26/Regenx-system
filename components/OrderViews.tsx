@@ -27,16 +27,16 @@ export function OrderTable({ rows, href, showMoney, showStore }: { rows: OrderRo
         {rows.map((o) => (
           <li key={o.id}>
             <Link href={href(o)} className="block p-3 active:bg-soft">
-              <div className="flex items-center justify-between">
+              <div className="flex items-start justify-between gap-2">
                 <span className="font-semibold text-navy">#{o.number}{showStore && o.store ? ` · ${o.store.name}` : ""}</span>
                 <Badge value={o.status} />
               </div>
-              <div className="mt-1 flex justify-between text-sm">
-                <span className="truncate">{o.customer.name}</span>
+              <div className="mt-1 flex justify-between gap-2 text-sm">
+                <span className="min-w-0 break-words">{o.customer.name}</span>
                 <Money cents={o.totalCents} show={showMoney} className="font-semibold" />
               </div>
               {showMoney && o.shippingFeeCents != null && <div className="text-right text-xs text-gray-500">+ shipping <Money cents={o.shippingFeeCents} /></div>}
-              <div className="mt-0.5 text-xs text-gray-500">
+              <div className="mt-1 break-words text-xs text-gray-600">
                 {fmtDate(o.createdAt)} · {o._count.items} item(s) · {o.shipRegion}
                 {o.trackingNo ? ` · ${o.carrier} ${o.trackingNo}` : ""}
               </div>

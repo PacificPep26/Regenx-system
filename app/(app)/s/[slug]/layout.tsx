@@ -1,4 +1,4 @@
-import { requireStore } from "@/lib/auth";
+import { isPartner, requireStore } from "@/lib/auth";
 import { getBalances } from "@/lib/balances";
 import { Badge } from "@/components/ui";
 import { StoreBalanceStrip } from "@/components/StoreBalanceStrip";
@@ -37,7 +37,7 @@ export default async function StoreLayout({ children, params }: { children: Reac
         )}
       </div>
       {canSeeMoney && <StoreBalanceStrip credit={b.CREDIT} required={store.requiredBalanceCents} outstanding={b.OUTSTANDING} shipping={b.SHIPPING} />}
-      <Tabs tabs={tabs} />
+      <Tabs tabs={tabs} hideOnPhone={isPartner(user)} />
       {accountTabs.length > 1 && <Tabs tabs={accountTabs} onlyIn={accountHrefs} />}
       {children}
     </div>
