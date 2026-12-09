@@ -99,7 +99,7 @@ export async function runStatementsNow() {
 
 /* ---------- Admin: stores & users ---------- */
 
-const TIERS = { STARTER: { requiredBalanceCents: 1_000_000, discountBps: 500 }, PREMIUM: { requiredBalanceCents: 5_000_000, discountBps: 1000 } };
+const TIERS = { STARTER: { requiredBalanceCents: 1_000_000, discountBps: 0 }, PREMIUM: { requiredBalanceCents: 5_000_000, discountBps: 0 } };
 
 const regions = z
   .string()
