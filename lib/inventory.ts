@@ -13,6 +13,9 @@ import { checkStoreLow } from "./storeStock";
 // Money works like a customer order used to: charged to prepaid credit at submit, the part above credit becomes
 // outstanding and the order waits ON_HOLD for admin approval. Stock only becomes usable once GP marks it RECEIVED.
 
+/** A store may owe up to this much (outstanding) from inventory orders without the order being held for approval. */
+export const INVENTORY_DEBT_LIMIT_CENTS = 200_000;
+
 type Actor = { id: string; role: string };
 
 export const INVENTORY_STATUSES = ["DRAFT", "ON_HOLD", "APPROVED", "RECEIVED", "CANCELLED"] as const;
@@ -90,7 +93,8 @@ export function submitInventoryOrder(id: string, actor: Actor) {
     if (creditAppliedCents > 0) await tx.ledgerEntry.create({ data: { ...base, bucket: "CREDIT", type: "ORDER_DEBIT", amountCents: -creditAppliedCents, memo: `Inventory #${o.number}` } });
     if (overageCents > 0) await tx.ledgerEntry.create({ data: { ...base, bucket: "OUTSTANDING", type: "OVERAGE", amountCents: overageCents, memo: `Inventory #${o.number} over credit` } });
 
-    const status: InventoryStatus = overageCents > 0 ? "ON_HOLD" : "RECEIVED";
+    // Over credit is fine while the store's total debt stays within the limit; beyond it the order waits for the admin.
+    const status: InventoryStatus = overageCents > 0 && bal.OUTSTANDING + overageCents > INVENTORY_DEBT_LIMIT_CENTS ? "ON_HOLD" : "RECEIVED";
     const now = new Date();
     await tx.inventoryOrder.update({
       where: { id },
@@ -100,6 +104,7 @@ export function submitInventoryOrder(id: string, actor: Actor) {
     if (status === "RECEIVED") {
       await stockIn(tx, { ...o, storeId: store.id }, actor.id);
       await notify(tx, { audience: "ADMIN", storeId: store.id, title: `Inventory added: ${store.name} #${o.number} · ${formatUSD(totalCents)}`, link });
+      if (overageCents > 0) await notify(tx, { audience: "STORE", storeId: store.id, title: `Inventory #${o.number} was added on credit: you owe ${formatUSD(bal.OUTSTANDING + overageCents)} (limit ${formatUSD(INVENTORY_DEBT_LIMIT_CENTS)}). Add funds to clear it.`, link });
       await notify(tx, { audience: "FULFILLMENT", storeId: store.id, title: `Inventory added for ${store.name} #${o.number}: ${o.items.reduce((n, i) => n + i.qty, 0)} unit(s)`, link: `/inventory?store=${store.slug}` });
     } else {
       await notify(tx, { audience: "ADMIN", storeId: store.id, title: `${store.name}: inventory #${o.number} over credit by ${formatUSD(overageCents)}`, link });

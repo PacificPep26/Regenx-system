@@ -38,9 +38,24 @@ run("store inventory, customer orders and top-ups (db)", async () => {
     product = (await db.product.create({ data: { sku: "I-1", name: "Inv", strength: "5mg", basePriceCents: 10_000 } })).id;
     storeId = (await db.store.create({ data: { name: "I", slug: "i", tier: "STARTER", requiredBalanceCents: 100_000, discountBps: 0, status: "ACTIVE", allowedRegions: ["US"], inventoryMode: true } })).id;
     await db.ledgerEntry.create({ data: { storeId, bucket: "CREDIT", type: "DEPOSIT", amountCents: 100_000 } });
+    // an earlier, empty inventory order so these tests run at full price (the 5% applies to a store's first purchase only)
+    await db.inventoryOrder.create({ data: { storeId, number: 0, status: "RECEIVED", submittedAt: new Date() } });
     customerId = (await db.customer.create({ data: { storeId, name: "T", email: "t@x.com", phone: "5551234", line1: "1", city: "A", region: "TX", postalCode: "1" } })).id;
   });
   afterAll(() => db.$disconnect());
+
+  it("the first inventory purchase gets 5% off, later ones do not", async () => {
+    const s2 = (await db.store.create({ data: { name: "F", slug: "first", tier: "STARTER", requiredBalanceCents: 100_000, discountBps: 0, status: "ACTIVE", allowedRegions: ["US"], inventoryMode: true } })).id;
+    await db.ledgerEntry.create({ data: { storeId: s2, bucket: "CREDIT", type: "DEPOSIT", amountCents: 100_000 } });
+    expect(await inv.firstInventoryBps(s2)).toBe(500);
+    const a = await inv.createInventoryDraft(s2, admin.id, { items: [{ productId: product, qty: 10 }] });
+    await inv.submitInventoryOrder(a, owner);
+    expect((await db.inventoryOrder.findUniqueOrThrow({ where: { id: a } })).totalCents).toBe(95_000); // $1000 - 5%
+    expect(await inv.firstInventoryBps(s2)).toBe(0);
+    const b = await inv.createInventoryDraft(s2, admin.id, { items: [{ productId: product, qty: 1 }] });
+    await inv.submitInventoryOrder(b, owner);
+    expect((await db.inventoryOrder.findUniqueOrThrow({ where: { id: b } })).totalCents).toBe(10_000);
+  });
 
   it("a customer order is blocked until the store has inventory, and the attempt charges nothing", async () => {
     await expect(submitOrder(await customerOrder(1), admin)).rejects.toThrow(/Not enough in your inventory/);
@@ -85,11 +100,24 @@ run("store inventory, customer orders and top-ups (db)", async () => {
     expect((await bal()).credit).toBe(50_000);
   });
 
-  it("inventory above your credit waits ON_HOLD with the overage as outstanding; approval stocks it; a held one can be cancelled", async () => {
+  it("over credit is stocked at once while the debt stays within the $2,000 limit", async () => {
+    const s2 = (await db.store.create({ data: { name: "D", slug: "debt", tier: "STARTER", requiredBalanceCents: 100_000, discountBps: 0, status: "ACTIVE", allowedRegions: ["US"], inventoryMode: true } })).id;
+    await db.ledgerEntry.create({ data: { storeId: s2, bucket: "CREDIT", type: "DEPOSIT", amountCents: 5_000 } });
+    await db.inventoryOrder.create({ data: { storeId: s2, number: 0, status: "RECEIVED", submittedAt: new Date() } });
+    const a = await inv.createInventoryDraft(s2, admin.id, { items: [{ productId: product, qty: 2 }] }); // $200 against $50
+    expect(await inv.submitInventoryOrder(a, owner)).toBe("RECEIVED");
+    const st = await db.store.findUniqueOrThrow({ where: { id: s2 } });
+    expect([st.creditCents, st.outstandingCents]).toEqual([0, 15_000]);
+    expect((await db.storeStock.findUniqueOrThrow({ where: { storeId_productId: { storeId: s2, productId: product } } })).onHand).toBe(2);
+    expect(await db.notification.count({ where: { audience: "STORE", storeId: s2, title: { contains: "on credit" } } })).toBe(1);
+  });
+
+  it("inventory that would push the debt past the limit waits ON_HOLD; approval stocks it; a held one can be cancelled", async () => {
     await db.ledgerEntry.create({ data: { storeId, bucket: "CREDIT", type: "ADJUSTMENT", amountCents: -45_000 } }); // credit 5,000
-    const held = await addInventory(2); // $200 against $50
+    await db.ledgerEntry.create({ data: { storeId, bucket: "OUTSTANDING", type: "ADJUSTMENT", amountCents: 190_000 } }); // already owes $1,900
+    const held = await addInventory(2); // $200 against $50 -> owes $2,050
     expect(held.status).toBe("ON_HOLD");
-    expect(await bal()).toMatchObject({ credit: 0, outstanding: 15_000 });
+    expect(await bal()).toMatchObject({ credit: 0, outstanding: 205_000 });
     expect(await stock()).toEqual({ onHand: 2, reserved: 0 }); // not stocked yet
     await inv.approveInventoryHold(held.id, admin);
     expect(await stock()).toEqual({ onHand: 4, reserved: 0 });
@@ -97,10 +125,11 @@ run("store inventory, customer orders and top-ups (db)", async () => {
 
     const second = await addInventory(1); // $100, credit is 0 -> held
     expect(second.status).toBe("ON_HOLD");
-    expect((await bal()).outstanding).toBe(25_000);
+    expect((await bal()).outstanding).toBe(215_000);
     await inv.cancelInventoryOrder(second.id, owner, "changed my mind");
-    expect((await bal()).outstanding).toBe(15_000);
+    expect((await bal()).outstanding).toBe(205_000);
     expect(await stock()).toEqual({ onHand: 4, reserved: 0 });
+    await db.ledgerEntry.create({ data: { storeId, bucket: "OUTSTANDING", type: "ADJUSTMENT", amountCents: -190_000 } }); // back to owing $150 for the next tests
   });
 
   it("top-up: only the owner asks, one request at a time, the admin records the payment (owed money first) and closes it", async () => {

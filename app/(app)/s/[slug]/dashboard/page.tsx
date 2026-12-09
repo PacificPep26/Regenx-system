@@ -2,7 +2,7 @@ import Link from "next/link";
 import { ChevronDown } from "lucide-react";
 import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
-import { firstInventoryBps } from "@/lib/inventory";
+import { firstInventoryBps, INVENTORY_DEBT_LIMIT_CENTS } from "@/lib/inventory";
 import { requireStore } from "@/lib/auth";
 import { getBalances } from "@/lib/balances";
 import { statementPeriod } from "@/lib/ledger";
@@ -138,12 +138,17 @@ export default async function StoreDashboard({ params, searchParams }: { params:
             </>
           )}
           {!canSeeMoney && canEdit && <Link href={`${base}/orders/new`} className="btn-primary mb-3">+ Add order</Link>}
-          {(outCount > 0 || lowCount > 0 || heldInv > 0) && (
+          {(outCount > 0 || lowCount > 0 || heldInv > 0 || (canSeeMoney && bal.OUTSTANDING > 0)) && (
             <ul className={`space-y-1 text-sm ${canSeeMoney ? "mt-3 border-t border-line pt-3" : ""}`} aria-label="Needs attention">
               {(outCount > 0 || lowCount > 0) && (
                 <li><Link href={`${base}/inventory?stock=low`} className="flex items-center justify-between gap-2 border-l-4 border-red bg-red/5 px-2 py-1.5 hover:bg-hover">
                   <span>{outCount > 0 && <b className="text-red">{outCount} out of stock</b>}{outCount > 0 && lowCount > 0 && " · "}{lowCount > 0 && <b className="text-warn">{lowCount} running low</b>}</span>
                   <span className="text-xs text-navy">View →</span>
+                </Link></li>
+              )}
+              {canSeeMoney && bal.OUTSTANDING > 0 && (
+                <li><Link href={`${base}/ledger`} className="flex items-center justify-between gap-2 border-l-4 border-red bg-red/5 px-2 py-1.5 hover:bg-hover">
+                  <span><b className="text-red">You owe <Money cents={bal.OUTSTANDING} /></b> <span className="text-xs text-gray-600">on credit, limit <Money cents={INVENTORY_DEBT_LIMIT_CENTS} />. Add funds to clear it.</span></span><span className="text-xs text-navy">View →</span>
                 </Link></li>
               )}
               {heldInv > 0 && (

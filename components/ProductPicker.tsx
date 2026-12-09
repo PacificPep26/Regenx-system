@@ -46,6 +46,7 @@ export function ProductPicker({
   const [page, setPage] = useState(0);
   const [loading, setLoading] = useState(true);
   const input = useRef<HTMLInputElement>(null);
+  const sentinel = useRef<HTMLLIElement>(null); // scrolled into view -> load the next page
   const seq = useRef(0); // ignore responses that arrive out of order
 
   const load = useCallback(async (text: string, p: number) => {
@@ -68,6 +69,14 @@ export function ProductPicker({
     const t = setTimeout(() => load(q.trim(), 0), q ? 250 : 0);
     return () => clearTimeout(t);
   }, [q, load]);
+
+  useEffect(() => {
+    const el = sentinel.current;
+    if (!el || !hasMore || loading) return;
+    const io = new IntersectionObserver((e) => e[0].isIntersecting && load(q.trim(), page + 1), { rootMargin: "200px" });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [hasMore, loading, page, q, load, items.length]);
 
   useEffect(() => {
     input.current?.focus();
@@ -174,9 +183,7 @@ export function ProductPicker({
               {items.map(row)}
               {!loading && !items.length && !popular.length && <li className="p-6 text-center text-sm text-gray-500">No products match.</li>}
               {loading && <li className="p-4 text-center text-xs text-gray-400">Loading…</li>}
-              {hasMore && !loading && (
-                <li className="p-3"><button type="button" className="btn w-full" onClick={() => load(q.trim(), page + 1)}>Show more</button></li>
-              )}
+              {hasMore && !loading && <li ref={sentinel} className="h-8" aria-hidden />}
             </>
           )}
         </ul>
