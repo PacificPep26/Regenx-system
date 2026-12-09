@@ -11,6 +11,7 @@ import { FilterBar } from "@/components/FilterBar";
 import { Badge, Empty, Money, Pager, fmtDate } from "@/components/ui";
 import { orderSelect } from "@/components/OrderViews";
 import { TopUpButton } from "@/components/TopUpButton";
+import { LowFundsModal } from "@/components/LowFundsModal";
 import { AddInventoryPanel } from "@/components/AddInventoryPanel";
 import { effectiveMinimum } from "@/lib/storeStock";
 
@@ -98,6 +99,17 @@ export default async function StoreDashboard({ params, searchParams }: { params:
 
   return (
     <div className="space-y-4">
+      {canSeeMoney && user.role === "PARTNER_OWNER" && (replenish > 0 || bal.OUTSTANDING > 0 || bal.SHIPPING > 0) && (
+        <LowFundsModal
+          storeId={store.id}
+          slug={slug}
+          replenishCents={replenish}
+          outstandingCents={bal.OUTSTANDING}
+          shippingCents={bal.SHIPPING}
+          debtLimitCents={INVENTORY_DEBT_LIMIT_CENTS}
+          topUpPending={topUpPending}
+        />
+      )}
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
         {/* 1. what needs attention: deposit + order pipeline */}
         <section className="panel min-w-0 p-3 xl:col-span-2">
