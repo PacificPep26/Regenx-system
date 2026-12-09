@@ -17,7 +17,7 @@ const slug = (s: string) =>
     .replace(/[^A-Z0-9]+/g, "-")
     .replace(/^-|-$/g, "");
 
-type Row = { sourceCode: string; name: string; strength: string; price: string };
+type Row = { sku?: string; sourceCode: string; name: string; strength: string; price: string };
 
 async function seedProducts() {
   // The real wholesale price list is confidential and kept out of git; fall back to harmless sample rows.
@@ -29,6 +29,7 @@ async function seedProducts() {
   if (errors.length) throw new Error(`CSV parse errors: ${JSON.stringify(errors.slice(0, 3))}`);
 
   const usedSku = new Map<string, number>();
+  const seenSku = new Set<string>();
   const byCode = new Map<string, number>();
   const byNameStrength = new Map<string, Row[]>();
   const report: string[][] = [["issue", "sourceCode", "name", "strength", "price", "sku"]];
@@ -37,7 +38,10 @@ async function seedProducts() {
     const base = `${slug(r.name)}-${slug(r.strength)}`;
     const n = (usedSku.get(base) ?? 0) + 1;
     usedSku.set(base, n);
-    const sku = n === 1 ? base : `${base}-${String.fromCharCode(64 + n)}`; // -B, -C...
+    const generatedSku = n === 1 ? base : `${base}-${String.fromCharCode(64 + n)}`; // -B, -C...
+    const sku = r.sku?.trim() || generatedSku;
+    if (seenSku.has(sku)) throw new Error(`Duplicate SKU in catalog source: ${sku}`);
+    seenSku.add(sku);
     const code = r.sourceCode.trim() || null;
     if (code) byCode.set(code, (byCode.get(code) ?? 0) + 1);
     const key = `${r.name.replace(/\s|\(.*?\)/g, "").toUpperCase()}|${r.strength.toUpperCase()}`;

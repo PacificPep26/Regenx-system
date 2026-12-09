@@ -9,7 +9,7 @@ docker compose up -d                 # Postgres on localhost:5434
 cp .env.example .env                 # then set SESSION_SECRET / CRON_SECRET
 pnpm install
 pnpm prisma migrate deploy
-pnpm db:seed                         # 313 SKUs from the PDF + demo users (SEED_DEMO=0 to skip demo)
+pnpm db:seed                         # 254 vial SKUs from the updated 10-vial box PDF + demo users (SEED_DEMO=0 to skip demo)
 pnpm dev
 ```
 
@@ -55,4 +55,4 @@ Create the test DB once: `docker compose exec db psql -U regenx -c "CREATE DATAB
 
 ## Catalog data
 
-The real wholesale price list (`Individual_Vial_Pricing.pdf`, `prisma/seed/products.csv`, `duplicates-report.csv`) is **confidential and gitignored**: keep your copy locally; without it `pnpm db:seed` loads `products.example.csv` sample rows only. `products.csv` is transcribed from the PDF. The source has shared, missing and conflicting item codes. `prisma/seed/duplicates-report.csv` lists them for review. SKUs are generated (`NAME-STRENGTH`, with `-B` added on collision), and the original code is kept as `sourceCode`. Rx/controlled-looking items are flagged `restricted` by default. Review these flags in Catalog; the flags are a control, not legal advice.
+The updated wholesale price list (`RegenX_10_Vial_Box_Pricing_Updated.pdf`, `prisma/seed/products.csv`, `duplicates-report.csv`) is **confidential and gitignored**: keep your copy locally; without it `pnpm db:seed` loads `products.example.csv` sample rows only. The PDF lists USD per box of 10 vials; `products.csv` stores the equivalent per-vial unit price used by the system. Existing SKUs are kept in the CSV so reseeding does not create duplicates. The source has shared, missing and conflicting item codes. `prisma/seed/duplicates-report.csv` lists them for review. Rx/controlled-looking items are flagged `restricted` by default. Review these flags in Catalog; the flags are a control, not legal advice.
