@@ -107,7 +107,7 @@ export default async function StoreDashboard({ params, searchParams }: { params:
                 <div className="min-w-0">
                   <div className="label mb-0 text-[10px]">Deposit</div>
                   <div className="text-xl font-bold text-navy md:text-2xl">
-                    <Money cents={bal.CREDIT} /> <span className="text-xs font-normal text-gray-500">of <Money cents={store.requiredBalanceCents} /></span>
+                    <span className={bal.OUTSTANDING > 0 ? "text-red" : ""}><Money cents={bal.CREDIT - bal.OUTSTANDING} /></span> <span className="text-xs font-normal text-gray-500">of <Money cents={store.requiredBalanceCents} /></span>
                   </div>
                 </div>
                 {canEdit && (
@@ -124,7 +124,6 @@ export default async function StoreDashboard({ params, searchParams }: { params:
                 <div className="mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 text-xs sm:text-sm">
                   <span className="min-w-0">
                     {replenish > 0 && <><b><Money cents={replenish} /></b> to restore your deposit by {fmtDate(dueDate)}</>}
-                    {bal.OUTSTANDING > 0 && <Link href={`${base}/ledger`} className="ml-2 border border-red px-1.5 py-0.5 text-[11px] font-semibold text-red">Over credit <Money cents={bal.OUTSTANDING} /></Link>}
                     {bal.SHIPPING > 0 && <Link href={`${base}/ledger`} className="ml-2 border border-red px-1.5 py-0.5 text-[11px] font-semibold text-red">Shipping due <Money cents={bal.SHIPPING} /></Link>}
                   </span>
                   {user.role === "PARTNER_OWNER" && <TopUpButton className="h-8 px-2 text-xs" storeId={store.id} suggested={Math.max(replenish, bal.OUTSTANDING + bal.SHIPPING)} pending={topUpPending} />}
