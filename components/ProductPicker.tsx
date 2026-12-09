@@ -91,7 +91,7 @@ export function ProductPicker({
       <li key={p.id} className={`flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-3 text-sm md:flex-nowrap ${n ? "bg-red/5" : ""}`}>
         <div className="min-w-0 basis-full md:flex-1">
           <div className="break-words font-medium">{p.name} <span className="font-normal text-gray-500">{p.strength}</span></div>
-          {(p.available != null || (!stockOnly && (p.flag || p.hits))) && (
+          {(p.available != null || (!stockOnly && (p.flag != null || !!p.hits))) && (
             <div className="mt-0.5 flex items-center gap-x-2 text-xs text-gray-400">
               {p.available != null && (
                 // inventory mode: what is left, live as the quantity changes
