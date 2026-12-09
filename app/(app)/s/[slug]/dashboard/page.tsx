@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ChevronDown } from "lucide-react";
 import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
+import { firstInventoryBps } from "@/lib/inventory";
 import { requireStore } from "@/lib/auth";
 import { getBalances } from "@/lib/balances";
 import { statementPeriod } from "@/lib/ledger";
@@ -22,6 +23,7 @@ export default async function StoreDashboard({ params, searchParams }: { params:
   const { slug } = await params;
   const sp = await searchParams;
   const { user, store, canSeeMoney, canSeePrices, canEdit } = await requireStore(slug);
+  const firstBps = await firstInventoryBps(store.id);
   const now = Date.now();
   const range = dateRange(sp, "from", "to");
   const q = str(sp, "q")?.toLowerCase();
@@ -110,7 +112,7 @@ export default async function StoreDashboard({ params, searchParams }: { params:
                 </div>
                 {canEdit && (
                   <div className="flex w-full gap-2 sm:w-auto">
-                    {store.inventoryMode && <AddInventoryPanel storeId={store.id} slug={slug} discountBps={store.discountBps} creditCents={bal.CREDIT} icon={false} label="+ Add inventory" className="btn h-9 flex-1 justify-center px-2 text-xs sm:h-10 sm:flex-none sm:px-4 sm:text-sm" />}
+                    {store.inventoryMode && <AddInventoryPanel storeId={store.id} slug={slug} discountBps={firstBps} creditCents={bal.CREDIT} icon={false} label="+ Add inventory" className="btn h-9 flex-1 justify-center px-2 text-xs sm:h-10 sm:flex-none sm:px-4 sm:text-sm" />}
                     <Link href={`${base}/orders/new`} className="btn-primary h-9 flex-1 justify-center px-2 text-xs sm:h-10 sm:flex-none sm:px-4 sm:text-sm">+ Add order</Link>
                   </div>
                 )}

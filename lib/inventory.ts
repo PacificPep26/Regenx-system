@@ -53,6 +53,12 @@ async function stockIn(tx: Tx, o: { id: string; number: number; storeId: string;
   await checkStoreLow(tx, o.storeId, o.items.map((i) => i.productId));
 }
 
+/** 5% off a store's first inventory purchase only (customer orders and later inventory orders are at full price). */
+export async function firstInventoryBps(storeId: string, exceptId?: string, client: Pick<typeof db, "inventoryOrder"> = db) {
+  const prior = await client.inventoryOrder.count({ where: { storeId, submittedAt: { not: null }, status: { not: "CANCELLED" }, ...(exceptId ? { id: { not: exceptId } } : {}) } });
+  return prior === 0 ? 500 : 0;
+}
+
 /**
  * DRAFT -> RECEIVED. The cost of goods is charged now, at wholesale: from credit, and the part above credit becomes
  * outstanding and the order waits ON_HOLD for admin approval (the units join the store's stock when it is approved).
@@ -73,7 +79,8 @@ export function submitInventoryOrder(id: string, actor: Actor) {
     }
     for (const i of o.items)
       if (i.unitPriceCents !== i.product.basePriceCents) await tx.inventoryOrderItem.update({ where: { id: i.id }, data: { unitPriceCents: i.product.basePriceCents } });
-    const { subtotalCents, totalCents } = priceOrder(o.items.map((i) => ({ qty: i.qty, unitPriceCents: i.product.basePriceCents })), store.discountBps);
+    const discountBps = await firstInventoryBps(store.id, id, tx);
+    const { subtotalCents, totalCents } = priceOrder(o.items.map((i) => ({ qty: i.qty, unitPriceCents: i.product.basePriceCents })), discountBps);
     const bal = await getBalances(store.id, { tx });
     const { creditAppliedCents, overageCents } = splitCharge(bal.CREDIT, totalCents);
     const overdue = (await tx.statement.count({ where: { storeId: store.id, status: "OVERDUE" } })) > 0;
@@ -87,7 +94,7 @@ export function submitInventoryOrder(id: string, actor: Actor) {
     const now = new Date();
     await tx.inventoryOrder.update({
       where: { id },
-      data: { status, subtotalCents, discountBps: store.discountBps, totalCents, creditAppliedCents, overageCents, submittedAt: now, approvedAt: status === "RECEIVED" ? now : null, receivedAt: status === "RECEIVED" ? now : null },
+      data: { status, subtotalCents, discountBps, totalCents, creditAppliedCents, overageCents, submittedAt: now, approvedAt: status === "RECEIVED" ? now : null, receivedAt: status === "RECEIVED" ? now : null },
     });
     const link = `/s/${store.slug}/inventory/orders/${id}`;
     if (status === "RECEIVED") {

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ChevronDown, Download, History } from "lucide-react";
 import { db } from "@/lib/db";
+import { firstInventoryBps } from "@/lib/inventory";
 import { getBalances } from "@/lib/balances";
 import { requireStore } from "@/lib/auth";
 import { flat, pageOf, str, type SP } from "@/lib/query";
@@ -18,6 +19,7 @@ export default async function InventoryPage({ params, searchParams }: { params: 
   const { slug } = await params;
   const sp = await searchParams;
   const { user, store, canEdit, canSeePrices, isAdmin } = await requireStore(slug);
+  const firstBps = await firstInventoryBps(store.id);
   if (!store.inventoryMode) notFound();
   const q = str(sp, "q");
   const { page, skip, take } = pageOf(sp, 20); // 20 products (groups) per page
@@ -52,7 +54,7 @@ export default async function InventoryPage({ params, searchParams }: { params: 
   return (
     <div className="space-y-5">
       <PageHeader title="Inventory" />
-      {canEdit && <AddInventoryPanel storeId={store.id} slug={slug} discountBps={store.discountBps} creditCents={bal.CREDIT} defaultOpen={str(sp, "add") === "1"} className="btn-primary w-full sm:w-auto" />}
+      {canEdit && <AddInventoryPanel storeId={store.id} slug={slug} discountBps={firstBps} creditCents={bal.CREDIT} defaultOpen={str(sp, "add") === "1"} className="btn-primary w-full sm:w-auto" />}
 
       <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
         {([["Products", totals._count], ["On hand", onHand], ["Reserved", reserved], ["Available", onHand - reserved]] as const).map(([l, n]) => (
