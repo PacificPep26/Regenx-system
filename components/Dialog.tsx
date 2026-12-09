@@ -68,7 +68,7 @@ function DialogView({ o, onClose }: { o: Opts; onClose: (v: string | null) => vo
           <button type="button" className="btn h-8 w-8 px-0" aria-label="Close" onClick={() => onClose(null)}><X size={16} /></button>
         </div>
         <div className="space-y-3 px-4 py-3">
-          {o.message && <p className="text-sm text-gray-600">{o.message}</p>}
+          {o.message && <p className="whitespace-pre-line text-sm text-gray-600">{o.message}</p>}
           {o.input && (
             <div>
               {o.input.label && <label className="label" htmlFor="dlg-input">{o.input.label}</label>}

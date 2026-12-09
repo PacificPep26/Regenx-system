@@ -6,6 +6,7 @@ import { Minus, Plus, Trash2 } from "lucide-react";
 import { formatUSD } from "@/lib/money";
 import { createInventoryOrder } from "@/app/actions/inventory";
 import { ProductPicker } from "./ProductPicker";
+import { useDialog } from "./Dialog";
 import { boxLabel, boxSize } from "@/lib/productKind";
 import type { PickProduct } from "./OrderForm";
 
@@ -14,6 +15,7 @@ type Line = { productId: string; qty: number };
 /** Inventory order: pick products and quantities for the store's own stock (no customer, no address). */
 export function InventoryForm({ storeId, slug, discountBps, creditCents, onDone }: { storeId: string; slug: string; discountBps: number; creditCents: number; onDone?: () => void }) {
   const router = useRouter();
+  const { dialog, confirm } = useDialog();
   const [pending, start] = useTransition();
   const [lines, setLines] = useState<Line[]>([]);
   const [catalog, setCatalog] = useState<Map<string, PickProduct>>(new Map());
@@ -34,6 +36,17 @@ export function InventoryForm({ storeId, slug, discountBps, creditCents, onDone 
     });
   };
 
+  // Invoice shown before charging: list prices, then the first-purchase discount, then the total.
+  const review = async () => {
+    const rows = lines.map((l) => {
+      const p = catalog.get(l.productId)!;
+      const per = boxSize(p.name);
+      return `${p.name} ${p.strength}: ${per > 1 ? `${l.qty / per} box(es)` : `${l.qty} kit(s)`} = ${formatUSD(p.basePriceCents * l.qty)}`;
+    });
+    const msg = [...rows, "", `Subtotal: ${formatUSD(subtotal)}`, ...(discountBps > 0 ? [`First purchase discount (${discountBps / 100}%): −${formatUSD(subtotal - total)}`] : []), `Total charged: ${formatUSD(total)}`, `Credit after: ${formatUSD(creditCents - total)}`].join("\n");
+    if (await confirm({ title: "Confirm inventory order", message: msg, confirmLabel: "Confirm and pay" })) save(true);
+  };
+
   const save = (submit: boolean) => {
     setError(undefined);
     start(async () => {
@@ -48,12 +61,13 @@ export function InventoryForm({ storeId, slug, discountBps, creditCents, onDone 
 
   return (
     <div className="space-y-4 pb-24 md:pb-0">
+      {dialog}
       <section className="panel p-3 md:p-4">
         <h2 className="mb-3 font-semibold text-navy">Products for your inventory</h2>
         <button type="button" className="btn-primary mb-3 w-full sm:w-auto" onClick={() => setPicking(true)}>
           <Plus size={16} /> Add products{lines.length ? ` (${lines.length})` : ""}
         </button>
-        {picking && <ProductPicker slug={slug} chosen={catalog} qty={qtyMap} setQty={setQty} net={net} showMoney boxMode onClose={() => setPicking(false)} />}
+        {picking && <ProductPicker slug={slug} chosen={catalog} qty={qtyMap} setQty={setQty} net={(c) => c} showMoney boxMode onClose={() => setPicking(false)} />}
         <ul className="divide-y divide-line border border-line">
           {lines.map((l) => {
             const p = catalog.get(l.productId);
@@ -73,7 +87,7 @@ export function InventoryForm({ storeId, slug, discountBps, creditCents, onDone 
                   <button type="button" className="btn h-9 w-9 px-0" aria-label="Increase" onClick={() => setQty(p, l.qty + per)}><Plus size={16} /></button>
                 </div>
                 <span className="flex items-center gap-2">
-                  <span className="min-w-[4.5rem] text-right tabular-nums">{formatUSD(net(p.basePriceCents * l.qty))}</span>
+                  <span className="min-w-[4.5rem] text-right tabular-nums">{formatUSD(p.basePriceCents * l.qty)}</span>
                   <button type="button" className="btn h-9 px-2 text-red" aria-label="Remove" onClick={() => setQty(p, 0)}><Trash2 size={16} /></button>
                 </span>
                 </div>
@@ -91,13 +105,10 @@ export function InventoryForm({ storeId, slug, discountBps, creditCents, onDone 
         {error && <p role="alert" className="mb-2 border-l-4 border-red bg-red/5 px-3 py-2 text-sm text-red">{error}</p>}
         <div className="flex items-center justify-between gap-2">
           <div className="text-xs md:text-sm">
-            <div>Cost of goods <b className="tabular-nums">{formatUSD(total)}</b></div>
-            <div className={creditCents - total < 0 ? "text-red" : "text-gray-500"}>
-              Credit after: {formatUSD(creditCents - total)}
-              {creditCents - total < 0 && <span className="hidden sm:inline"> · held for approval, add funds</span>}
-            </div>
+            <div>Subtotal <b className="tabular-nums">{formatUSD(subtotal)}</b></div>
+            {discountBps > 0 && <div className="text-gray-500">First purchase −{discountBps / 100}% is applied at confirmation</div>}
           </div>
-          <button className="btn-primary shrink-0" disabled={pending || !lines.length} onClick={() => save(true)}>{pending ? "Adding…" : "Add to inventory"}</button>
+          <button className="btn-primary shrink-0" disabled={pending || !lines.length} onClick={review}>{pending ? "Adding…" : "Add to inventory"}</button>
         </div>
       </div>
     </div>
