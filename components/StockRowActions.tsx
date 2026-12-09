@@ -27,7 +27,7 @@ export function StockRowActions({ storeId, productId, name, minimum, custom, can
             if (v !== null) start(async () => done(await setMinimum(storeId, productId, Number(v))));
           }}
         >
-          {custom ? `Alert at ${minimum}` : `Alert at ${minimum} (auto)`}
+          {custom ? `Low-stock alert: ${minimum}` : `Low-stock alert: ${minimum} (default)`}
         </button>
       )}
       {canAdjust && (

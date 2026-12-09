@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Plus, X } from "lucide-react";
 import { InventoryForm } from "./InventoryForm";
@@ -9,9 +9,10 @@ import { InventoryForm } from "./InventoryForm";
  * "+ Add inventory" opens the form right where the button is (a sheet over the page), so there is no page change
  * and no second click. After adding, it closes and the page refreshes.
  */
-export function AddInventoryPanel({ storeId, slug, discountBps, creditCents, defaultOpen, className = "btn-primary", label = "Add inventory", icon = true }: { storeId: string; slug: string; discountBps: number; creditCents: number; defaultOpen?: boolean; className?: string; label?: string; icon?: boolean }) {
+export function AddInventoryPanel({ storeId, slug, discountBps, creditCents, defaultOpen, reorder, className = "btn-primary", label = "Add inventory", icon = true }: { storeId: string; slug: string; discountBps: number; creditCents: number; defaultOpen?: boolean; reorder?: string; className?: string; label?: string; icon?: boolean }) {
   const router = useRouter();
   const [open, setOpen] = useState(!!defaultOpen);
+  useEffect(() => { if (defaultOpen) setOpen(true); }, [defaultOpen, reorder]); // a link like ?add=1&reorder=SKU on this same page must open it too
   return (
     <>
       <button type="button" className={className} onClick={() => setOpen(true)}>
@@ -29,6 +30,7 @@ export function AddInventoryPanel({ storeId, slug, discountBps, creditCents, def
               slug={slug}
               discountBps={discountBps}
               creditCents={creditCents}
+              reorder={reorder}
               onDone={() => {
                 setOpen(false);
                 if (defaultOpen) router.replace(`/s/${slug}/inventory`); // drop ?add=1 from old links; otherwise stay where you are

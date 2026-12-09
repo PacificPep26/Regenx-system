@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Minus, Plus, Trash2 } from "lucide-react";
 import { formatUSD } from "@/lib/money";
@@ -13,7 +13,7 @@ import type { PickProduct } from "./OrderForm";
 type Line = { productId: string; qty: number };
 
 /** Inventory order: pick products and quantities for the store's own stock (no customer, no address). */
-export function InventoryForm({ storeId, slug, discountBps, creditCents, onDone }: { storeId: string; slug: string; discountBps: number; creditCents: number; onDone?: () => void }) {
+export function InventoryForm({ storeId, slug, discountBps, creditCents, reorder, onDone }: { storeId: string; slug: string; discountBps: number; creditCents: number; reorder?: string; onDone?: () => void }) {
   const router = useRouter();
   const { dialog, confirm } = useDialog();
   const [pending, start] = useTransition();
@@ -35,6 +35,19 @@ export function InventoryForm({ storeId, slug, discountBps, creditCents, onDone 
       return ls.some((l) => l.productId === p.id) ? ls.map((l) => (l.productId === p.id ? { ...l, qty: next } : l)) : [...ls, { productId: p.id, qty: next }];
     });
   };
+
+  // "Reorder" from the stock list: start with one box (or kit) of that product already in the form
+  useEffect(() => {
+    if (!reorder) return;
+    fetch(`/api/store/${slug}/products?q=${encodeURIComponent(reorder)}`, { cache: "no-store" })
+      .then((r) => r.json())
+      .then((d: { items: PickProduct[] }) => {
+        const p = d.items?.find((x) => x.sku === reorder);
+        if (p) setQty(p, boxSize(p.name));
+      })
+      .catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reorder, slug]);
 
   // Invoice shown before charging: list prices, then the first-purchase discount, then the total.
   const review = async () => {
