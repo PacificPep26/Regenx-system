@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { Copy, MessageCircle, Plus, X } from "lucide-react";
 import { requestStoreTopUp } from "@/app/actions/topups";
 import QRCode from "qrcode";
-import { SUPPORT_WHATSAPP, TOPUP_USDT_ADDRESS, WISE_DETAILS, WISE_PAY_URL } from "@/lib/constants";
+import { SUPPORT_WHATSAPP, TOPUP_USDT_ADDRESS, WISE_DETAILS, WISE_PAY_URL, CRYPTO_FEE_BPS, WISE_FEE_CENTS } from "@/lib/constants";
 
 /** Partner: ask the admin to add funds, then pay in USDT. `suggested` (cents) is what restores the weekly minimum balance. */
 export function TopUpButton({ storeId, storeName = "", suggested, pending: waiting, request, className = "" }: { storeId: string; storeName?: string; suggested: number; pending: boolean; request?: { id: string; amountCents: number } | null; className?: string }) {
@@ -52,7 +52,9 @@ export function TopUpButton({ storeId, storeName = "", suggested, pending: waiti
   }, [waiting]);
   const paying = !done && (sent !== undefined || (waiting && !!request));
   const payAmount = sent ?? ((request?.amountCents ?? 0) / 100).toFixed(2);
-  const wa = `https://wa.me/${SUPPORT_WHATSAPP}?text=${encodeURIComponent(`Hi RegenX, top-up for ${storeName || "my store"}: $${payAmount} via ${wise ? "Wise" : "USDT"}${request ? ` (request ${request.id})` : ""}. I need help.`)}`;
+  const cryptoAmount = (Math.ceil((Math.round(Number(payAmount) * 100) * (10000 + CRYPTO_FEE_BPS)) / 10000) / 100).toFixed(2);
+  const wiseAmount = ((Math.round(Number(payAmount) * 100) + WISE_FEE_CENTS) / 100).toFixed(2);
+  const wa = `https://wa.me/${SUPPORT_WHATSAPP}?text=${encodeURIComponent(`Hi RegenX, top-up for ${storeName || "my store"}: credit $${payAmount} via ${wise ? `Wise $${wiseAmount}` : `USDT ${cryptoAmount}`}${request ? ` (request ${request.id})` : ""}. I need help.`)}`;
   return (
     <>
       <button
@@ -93,8 +95,8 @@ export function TopUpButton({ storeId, storeName = "", suggested, pending: waiti
                   <>
                     <div className="border border-line bg-gray-50 p-3 text-center">
                       <p className="text-xs uppercase tracking-wide text-gray-500">Amount to send</p>
-                      <p className="text-3xl font-bold text-navy">${payAmount} <span className="text-base font-semibold text-gray-500">USD</span></p>
-                      <p className="text-xs text-gray-500">Send exactly this amount, cents included.</p>
+                      <p className="text-3xl font-bold text-navy">${wiseAmount} <span className="text-base font-semibold text-gray-500">USD</span></p>
+                      <p className="text-xs text-gray-500">${payAmount} credit + ${WISE_FEE_CENTS / 100} exchange fee. Send the exact amount.</p>
                     </div>
                     {WISE_PAY_URL && (
                       <>
@@ -116,8 +118,8 @@ export function TopUpButton({ storeId, storeName = "", suggested, pending: waiti
                   <>
                     <div className="border border-line bg-gray-50 p-3 text-center">
                       <p className="text-xs uppercase tracking-wide text-gray-500">Amount to send</p>
-                      <p className="text-3xl font-bold text-navy">{payAmount} <span className="text-base font-semibold text-gray-500">USDT</span></p>
-                      <p className="text-xs text-gray-500">Send exactly this amount, cents included. 1 USDT = $1.</p>
+                      <p className="text-3xl font-bold text-navy">{cryptoAmount} <span className="text-base font-semibold text-gray-500">USDT</span></p>
+                      <p className="text-xs text-gray-500">${payAmount} credit + {CRYPTO_FEE_BPS / 100}% fee. Send the exact amount.</p>
                     </div>
                     <p className="text-gray-600">Scan or copy the address. Use <b>Tether (USDT) on the Ethereum network (ERC-20)</b>:</p>
                     {qr && <img src={qr} alt="USDT wallet QR code" width={180} height={180} className="mx-auto border border-line" />}
