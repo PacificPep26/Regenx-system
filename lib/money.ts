@@ -9,4 +9,6 @@ export function toCents(input: string | number): number {
 }
 
 const fmt = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
-export const formatUSD = (cents: number) => fmt.format(cents / 100);
+const fmtWhole = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 });
+/** "$10,000" for whole dollars, "$247.50" otherwise. */
+export const formatUSD = (cents: number) => (cents % 100 === 0 ? fmtWhole : fmt).format(cents / 100);

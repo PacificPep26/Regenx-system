@@ -16,8 +16,9 @@ describe("money", () => {
     expect(toCents("$1,234.5")).toBe(123450);
   });
   it("formats cents", () => {
-    expect(formatUSD(1000000)).toBe("$10,000.00");
-    expect(formatUSD(-500)).toBe("-$5.00");
+    expect(formatUSD(1000000)).toBe("$10,000");
+    expect(formatUSD(24750)).toBe("$247.50");
+    expect(formatUSD(-500)).toBe("-$5");
   });
 });
 

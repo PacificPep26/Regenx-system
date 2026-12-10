@@ -58,29 +58,29 @@ run("store stock: admin adjustments and low-stock alerts (db)", async () => {
     await expect(setReorderLevel(storeId, product, -1, owner)).rejects.toThrow(/whole number/);
     await adjustStoreStock(storeId, product, 20, "restock", admin); // available 20
     await setReorderLevel(storeId, product, 5, owner);
-    expect(await lowAlerts()).toBe(0);
+    const n0 = await lowAlerts(); // earlier steps may already have raised alerts
     await submitOrder(await customerOrder(12), admin); // available 8
-    expect(await lowAlerts()).toBe(0);
+    expect(await lowAlerts()).toBe(n0);
     await submitOrder(await customerOrder(3), admin); // available 5 -> alert
-    expect(await lowAlerts()).toBe(1);
+    expect(await lowAlerts()).toBe(n0 + 1);
     await submitOrder(await customerOrder(1), admin); // available 4 -> still low, no second alert
-    expect(await lowAlerts()).toBe(1);
+    expect(await lowAlerts()).toBe(n0 + 1);
     await adjustStoreStock(storeId, product, 10, "restock", admin); // available 14 -> re-armed
     await submitOrder(await customerOrder(9), admin); // available 5 -> alert again
-    expect(await lowAlerts()).toBe(2);
+    expect(await lowAlerts()).toBe(n0 + 2);
   });
 
-  it("without any minimum set, the store is still warned when stock is low (5 or fewer) and again when it is out", async () => {
+  it("without any minimum set, a vial is warned at one box (10 or fewer) and again when it is out", async () => {
     await setReorderLevel(storeId, product, 0, owner); // back to the automatic minimum
     const low0 = await lowAlerts(), out0 = await outAlerts();
     const have = (await stock()).onHand - (await stock()).reserved; // available now
-    // bring available to 9 with an admin adjustment, so the next steps are predictable
-    await adjustStoreStock(storeId, product, 9 - have, "set up", admin);
-    await submitOrder(await customerOrder(3), admin); // available 6: not low yet
-    expect(await lowAlerts()).toBe(low0);
-    await submitOrder(await customerOrder(2), admin); // available 4: running low
+    // Bring available to 11 so the low alert triggers exactly at one box (10 vials).
+    await adjustStoreStock(storeId, product, 11 - have, "set up", admin);
+    await submitOrder(await customerOrder(1), admin); // available 10: one box left -> running low
     expect(await lowAlerts()).toBe(low0 + 1);
-    await submitOrder(await customerOrder(4), admin); // available 0: out of stock
+    await submitOrder(await customerOrder(1), admin); // available 9: still low, no second alert
+    expect(await lowAlerts()).toBe(low0 + 1);
+    await submitOrder(await customerOrder(9), admin); // available 0: out of stock
     expect(await outAlerts()).toBe(out0 + 1);
     await adjustStoreStock(storeId, product, 20, "restock", admin); // available 20: re-armed
     await submitOrder(await customerOrder(18), admin); // available 2: running low again

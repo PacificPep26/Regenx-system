@@ -1,6 +1,6 @@
 import { Prisma } from "@prisma/client";
 import { db } from "./db";
-import { DEFAULT_LOW_STOCK } from "./storeStock";
+import { DEFAULT_LOW_STOCK, DEFAULT_LOW_STOCK_VIAL } from "./storeStock";
 import { one, pageOf, str, type SP } from "./query";
 
 export const inventoryTypes = ["all", "vial", "pen"] as const;
@@ -26,7 +26,7 @@ export async function inventoryList(sp: SP, storeId?: string) {
         lower(btrim(p.name)) AS key, lower(p.name) ~ '(^|[[:space:]])(pen|kit)([[:space:]]|$)' AS pen,
         s."onHand", s.reserved, s."reorderLevel", p."basePriceCents",
         CASE WHEN s."onHand" <= s.reserved THEN 0
-             WHEN s."onHand" - s.reserved <= COALESCE(NULLIF(s."reorderLevel", 0), ${DEFAULT_LOW_STOCK}) THEN 1
+             WHEN s."onHand" - s.reserved <= COALESCE(NULLIF(s."reorderLevel", 0), CASE WHEN lower(btrim(p.name)) ~ '(^|[[:space:]])(pen|kit)([[:space:]]|$)' THEN ${DEFAULT_LOW_STOCK} ELSE ${DEFAULT_LOW_STOCK_VIAL} END) THEN 1
              ELSE 2 END AS rank
       FROM "StoreStock" s JOIN "Product" p ON p.id = s."productId" JOIN "Store" st ON st.id = s."storeId"
       WHERE st."inventoryMode" ${where}

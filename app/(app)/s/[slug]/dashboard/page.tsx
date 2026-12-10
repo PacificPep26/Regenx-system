@@ -14,6 +14,8 @@ import { TopUpButton } from "@/components/TopUpButton";
 import { LowFundsModal } from "@/components/LowFundsModal";
 import { AddInventoryPanel } from "@/components/AddInventoryPanel";
 import { effectiveMinimum } from "@/lib/storeStock";
+import { formatUSD } from "@/lib/money";
+import { CUT_OFF_MESSAGE } from "@/lib/constants";
 
 const LIVE = { notIn: ["DRAFT", "CANCELLED"] as ("DRAFT" | "CANCELLED")[] };
 const STATUSES = ["ON_HOLD", "APPROVED", "PACKING", "SHIPPED", "DELIVERED"] as const;
@@ -45,11 +47,11 @@ export default async function StoreDashboard({ params, searchParams }: { params:
       ? db.$queryRaw<{ units: number; value: bigint }[]>`SELECT COALESCE(SUM(ss."onHand" - ss."reserved"), 0)::int AS units, COALESCE(SUM((ss."onHand" - ss."reserved") * p."basePriceCents"), 0)::bigint AS value FROM "StoreStock" ss JOIN "Product" p ON p.id = ss."productId" WHERE ss."storeId" = ${store.id}`
       : Promise.resolve([]),
     // a store holds at most a few hundred stocked SKUs: count low / out in memory
-    store.inventoryMode ? db.storeStock.findMany({ where: { storeId: store.id }, select: { onHand: true, reserved: true, reorderLevel: true } }) : Promise.resolve([]),
+    store.inventoryMode ? db.storeStock.findMany({ where: { storeId: store.id }, select: { onHand: true, reserved: true, reorderLevel: true, product: { select: { name: true } } } }) : Promise.resolve([]),
     store.inventoryMode ? db.inventoryOrder.count({ where: { storeId: store.id, status: "ON_HOLD" } }) : Promise.resolve(0),
   ]);
   const outCount = stockRows.filter((r) => r.onHand - r.reserved <= 0).length;
-  const lowCount = stockRows.filter((r) => { const a = r.onHand - r.reserved; return a > 0 && a <= effectiveMinimum(r.reorderLevel); }).length;
+  const lowCount = stockRows.filter((r) => { const a = r.onHand - r.reserved; return a > 0 && a <= effectiveMinimum(r.reorderLevel, r.product.name); }).length;
   const sumOf = (bucket: string, types: string[]) => weekLedger.filter((r) => r.bucket === bucket && types.includes(r.type)).reduce((n, r) => n + (r._sum.amountCents ?? 0), 0);
   // cost of goods = what orders took from credit (+ what went over credit), net of cancellations
   const weekGoods = -sumOf("CREDIT", ["ORDER_DEBIT", "ORDER_REFUND"]) + sumOf("OUTSTANDING", ["OVERAGE", "OVERAGE_REVERSAL"]);
@@ -62,7 +64,8 @@ export default async function StoreDashboard({ params, searchParams }: { params:
   const pctRaw = store.requiredBalanceCents ? (bal.CREDIT / store.requiredBalanceCents) * 100 : 0;
   const pct = Math.max(0, Math.min(100, pctRaw));
   const tone = bal.OUTSTANDING > 0 || pctRaw < 15 ? "bg-red" : pctRaw < 30 ? "bg-warn" : "bg-ok";
-  const replenish = Math.max(0, store.requiredBalanceCents - bal.CREDIT);
+  // what to pay to be back at the full deposit with nothing owed (e.g. deposit -$219 -> $10,219); same order recordPayment uses
+  const replenish = Math.max(0, store.requiredBalanceCents - bal.CREDIT + bal.OUTSTANDING + bal.SHIPPING);
   const nextStatement = statementPeriod(new Date(now + 7 * DAY)).periodEnd; // coming Monday (statement day)
 
   // per-product activity: one grouped + paginated SQL statement (windowed totals avoid extra round trips)
@@ -94,20 +97,30 @@ export default async function StoreDashboard({ params, searchParams }: { params:
   const pageRows = rows;
   const base = `/s/${slug}`;
   const dueDate = lastStmt && lastStmt.status !== "PAID" ? lastStmt.dueAt : nextStatement;
+  const cutOff = !!lastStmt && lastStmt.status !== "PAID" && now - lastStmt.dueAt.getTime() > 5 * 24 * 3600 * 1000
+    && bal.OUTSTANDING + bal.SHIPPING > 0;
+  const cutOffOwedCents = bal.OUTSTANDING + bal.SHIPPING;
   // keep the stats section open while the user is filtering/paging it
   const statsOpen = !!q || !!range || page > 1;
 
   return (
     <div className="space-y-4">
-      {canSeeMoney && user.role === "PARTNER_OWNER" && (replenish > 0 || bal.OUTSTANDING > 0 || bal.SHIPPING > 0) && (
+      {canSeeMoney && cutOff && (
+        <section role="alert" className="flex flex-col gap-2 bg-red px-4 py-3 text-white sm:flex-row sm:items-center sm:justify-between">
+          <div className="font-bold">{CUT_OFF_MESSAGE} <span className="font-semibold">· Still owed {formatUSD(cutOffOwedCents)}</span></div>
+          <Link href={`${base}/ledger`} className="min-h-11 border border-white px-3 py-2 text-center text-sm font-bold hover:bg-white hover:text-red">View ledger</Link>
+        </section>
+      )}
+      {canSeeMoney && user.role === "PARTNER_OWNER" && (bal.OUTSTANDING > 0 || bal.SHIPPING > 0 || cutOff) && (
         <LowFundsModal
           storeId={store.id}
           slug={slug}
-          replenishCents={replenish}
           outstandingCents={bal.OUTSTANDING}
           shippingCents={bal.SHIPPING}
+          restoreCents={replenish}
           debtLimitCents={INVENTORY_DEBT_LIMIT_CENTS}
           topUpPending={topUpPending}
+          cutOff={cutOff}
         />
       )}
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
@@ -138,7 +151,7 @@ export default async function StoreDashboard({ params, searchParams }: { params:
                     {replenish > 0 && <><b><Money cents={replenish} /></b> to restore your deposit by {fmtDate(dueDate)}</>}
                     {bal.SHIPPING > 0 && <Link href={`${base}/ledger`} className="ml-2 border border-red px-1.5 py-0.5 text-[11px] font-semibold text-red">Shipping due <Money cents={bal.SHIPPING} /></Link>}
                   </span>
-                  {user.role === "PARTNER_OWNER" && <TopUpButton className="h-8 px-2 text-xs" storeId={store.id} suggested={Math.max(replenish, bal.OUTSTANDING + bal.SHIPPING)} pending={topUpPending} />}
+                  {user.role === "PARTNER_OWNER" && <TopUpButton className="h-8 px-2 text-xs" storeId={store.id} suggested={replenish} pending={topUpPending} />}
                 </div>
               )}
               <dl className="mt-3 grid grid-cols-2 gap-3 text-sm sm:grid-cols-3">

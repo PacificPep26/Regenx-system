@@ -31,7 +31,7 @@ export async function GET(req: Request) {
       .filter((r) => r.product.active)
       .map((r) => {
         const available = Math.max(0, r.onHand - r.reserved);
-        const min = effectiveMinimum(r.reorderLevel);
+        const min = effectiveMinimum(r.reorderLevel, r.product.name);
         const status = available === 0 ? "OUT_OF_STOCK" : available <= min ? "LOW_STOCK" : "IN_STOCK";
         return {
           sku: r.product.sku,
@@ -61,7 +61,7 @@ export async function GET(req: Request) {
 
   const items = products.map((p) => {
     const available = p.trackStock ? Math.max(0, p.onHand - p.reserved) : 9999;
-    const min = p.reorderLevel > 0 ? p.reorderLevel : 5;
+    const min = effectiveMinimum(p.reorderLevel, p.name);
     const status = available === 0 ? "OUT_OF_STOCK" : available <= min ? "LOW_STOCK" : "IN_STOCK";
     return {
       sku: p.sku,

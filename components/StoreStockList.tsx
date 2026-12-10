@@ -100,7 +100,7 @@ export function StoreStockList({ data, base, sp, stores, showValue, canReorder, 
                           </dl>
                           {(canReorder && r.rank < 2 || canAdjust || canSetMinimum || canReport) && <div className="mt-2 flex flex-wrap gap-2">
                             {canReorder && r.rank < 2 && <Link className="btn-primary" href={href({ group: g.key, page: String(data.page), fromPage: undefined, add: "1", reorder: r.sku })} scroll={false}>Reorder</Link>}
-                            {(canAdjust || canSetMinimum) && <StockRowActions storeId={r.storeId} productId={r.productId} name={`${r.name} ${r.strength}`} minimum={effectiveMinimum(r.reorderLevel)} custom={r.reorderLevel > 0} canAdjust={!!canAdjust} canSetMinimum={!!canSetMinimum} />}
+                            {(canAdjust || canSetMinimum) && <StockRowActions storeId={r.storeId} productId={r.productId} name={`${r.name} ${r.strength}`} minimum={effectiveMinimum(r.reorderLevel, r.name)} defaultMinimum={effectiveMinimum(0, r.name)} custom={r.reorderLevel > 0} canAdjust={!!canAdjust} canSetMinimum={!!canSetMinimum} />}
                             {canReport && <ReportMismatchButton storeId={r.storeId} productId={r.productId} name={`${r.name} ${r.strength}`} system={r.onHand} />}
                           </div>}
                         </li>

@@ -3,31 +3,33 @@
 import { useEffect, useRef, useState } from "react";
 import { formatUSD } from "@/lib/money";
 import { TopUpButton } from "@/components/TopUpButton";
+import { CUT_OFF_MESSAGE } from "@/lib/constants";
 
 type Props = {
   storeId: string;
   slug: string;
-  replenishCents: number;
   outstandingCents: number;
   shippingCents: number;
+  restoreCents: number;
   debtLimitCents: number;
   topUpPending: boolean;
+  cutOff: boolean;
 };
 
 export function LowFundsModal(props: Props) {
-  const { storeId, slug, replenishCents, outstandingCents, shippingCents, debtLimitCents, topUpPending } = props;
+  const { storeId, slug, outstandingCents, shippingCents, restoreCents, debtLimitCents, topUpPending, cutOff } = props;
   const [open, setOpen] = useState(false);
   const laterRef = useRef<HTMLButtonElement>(null);
-  const signature = `${replenishCents}:${outstandingCents}:${shippingCents}`;
+  const signature = `${outstandingCents}:${shippingCents}`;
 
   useEffect(() => {
     const key = `lowfunds:${storeId}`;
     try {
-      if (window.sessionStorage.getItem(key) !== signature) setOpen(true);
+      if (cutOff || window.sessionStorage.getItem(key) !== signature) setOpen(true);
     } catch {
       setOpen(true);
     }
-  }, [signature, storeId]);
+  }, [cutOff, signature, storeId]);
 
   useEffect(() => {
     if (!open) return;
@@ -58,10 +60,12 @@ export function LowFundsModal(props: Props) {
   }, [open]);
 
   function close() {
-    try {
-      window.sessionStorage.setItem(`lowfunds:${storeId}`, signature);
-    } catch {
-      // The dialog still closes when session storage is unavailable.
+    if (!cutOff) {
+      try {
+        window.sessionStorage.setItem(`lowfunds:${storeId}`, signature);
+      } catch {
+        // The dialog still closes when session storage is unavailable.
+      }
     }
     setOpen(false);
   }
@@ -78,17 +82,17 @@ export function LowFundsModal(props: Props) {
         className="max-h-[90dvh] w-full max-w-md overflow-y-auto border border-line bg-white p-4 shadow-xl sm:p-5"
         onMouseDown={(event) => event.stopPropagation()}
       >
-        <h2 id="low-funds-title" className="text-lg font-bold text-navy">Your account needs funds</h2>
+        <h2 id="low-funds-title" className={`text-lg font-bold ${cutOff ? "text-red" : "text-navy"}`}>{cutOff ? CUT_OFF_MESSAGE : "Your account needs funds"}</h2>
         <ul className="mt-3 space-y-2 text-sm">
-          {replenishCents > 0 && <li className="flex justify-between gap-4"><span>Deposit replenishment due</span><b>{formatUSD(replenishCents)}</b></li>}
-          {outstandingCents > 0 && <li className="flex justify-between gap-4"><span>Over-credit balance due</span><b>{formatUSD(outstandingCents)}</b></li>}
+          <p className="mt-3 flex justify-between gap-4 text-sm"><span>To be back at your full deposit</span><b>{formatUSD(restoreCents)}</b></p>
+        {outstandingCents > 0 && <li className="flex justify-between gap-4"><span>Over-credit balance due</span><b>{formatUSD(outstandingCents)}</b></li>}
           {shippingCents > 0 && <li className="flex justify-between gap-4"><span>Shipping due</span><b>{formatUSD(shippingCents)}</b></li>}
         </ul>
         {outstandingCents > 0 && <p className="mt-3 border-l-4 border-red bg-red/5 px-3 py-2 text-xs text-gray-700">Over-credit limit: {formatUSD(debtLimitCents)}.</p>}
         {topUpPending && <p className="mt-3 text-sm font-semibold text-navy" role="status">Your top-up request is pending.</p>}
         <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <button ref={laterRef} type="button" className="btn min-h-11 justify-center" onClick={close}>Later</button>
-          {!topUpPending && <TopUpButton storeId={storeId} suggested={Math.max(replenishCents, outstandingCents + shippingCents)} pending={false} className="btn-primary min-h-11 justify-center" />}
+          {!topUpPending && <TopUpButton storeId={storeId} suggested={restoreCents} pending={false} className="btn-primary min-h-11 justify-center" />}
         </div>
         <span className="sr-only">Store: {slug}</span>
       </section>

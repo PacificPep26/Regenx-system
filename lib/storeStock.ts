@@ -1,5 +1,6 @@
 import type { Tx } from "./db";
 import { notify } from "./notify";
+import { isPen } from "./productKind";
 
 // A store's own stock at GP (bought with Inventory orders). Append-only `StoreStockMovement`:
 //   on hand   = SUM(onHandDelta)     units physically kept for this store
@@ -41,11 +42,13 @@ export async function reserveStoreStock(tx: Tx, storeId: string, orderId: string
 
 /** Alert at or below this many units when the owner has not set a minimum of their own. */
 export const DEFAULT_LOW_STOCK = 5;
-export const effectiveMinimum = (reorderLevel: number) => (reorderLevel > 0 ? reorderLevel : DEFAULT_LOW_STOCK);
+export const DEFAULT_LOW_STOCK_VIAL = 10;
+export const effectiveMinimum = (reorderLevel: number, productName: string) =>
+  reorderLevel > 0 ? reorderLevel : isPen(productName) ? DEFAULT_LOW_STOCK : DEFAULT_LOW_STOCK_VIAL;
 
 /**
  * After available stock changes: tell the store once when a product is running low (at or below its minimum, default
- * DEFAULT_LOW_STOCK) and once more when it is out; both re-arm when the stock is back above the minimum.
+ * kind-specific default) and once more when it is out; both re-arm when the stock is back above the minimum.
  */
 export async function checkStoreLow(tx: Tx, storeId: string, productIds: string[]) {
   const rows = await tx.storeStock.findMany({
@@ -54,7 +57,7 @@ export async function checkStoreLow(tx: Tx, storeId: string, productIds: string[
   });
   for (const r of rows) {
     const available = r.onHand - r.reserved;
-    const min = effectiveMinimum(r.reorderLevel);
+    const min = effectiveMinimum(r.reorderLevel, r.product.name);
     const key = { storeId_productId: { storeId, productId: r.productId } };
     const what = `${r.product.name} ${r.product.strength}`;
     const link = `/s/${r.store.slug}/inventory`;
