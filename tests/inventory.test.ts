@@ -112,24 +112,23 @@ run("store inventory, customer orders and top-ups (db)", async () => {
     expect(await db.notification.count({ where: { audience: "STORE", storeId: s2, title: { contains: "on credit" } } })).toBe(1);
   });
 
-  it("inventory that would push the debt past the limit waits ON_HOLD; approval stocks it; a held one can be cancelled", async () => {
-    await db.ledgerEntry.create({ data: { storeId, bucket: "CREDIT", type: "ADJUSTMENT", amountCents: -45_000 } }); // credit 5,000
+  it("inventory that would push the debt (goods + unpaid shipping) past the limit is rejected, nothing changes", async () => {
+    await db.ledgerEntry.create({ data: { storeId, bucket: "CREDIT", type: "ADJUSTMENT", amountCents: -45_000 } }); // credit 5,000 -> $50
     await db.ledgerEntry.create({ data: { storeId, bucket: "OUTSTANDING", type: "ADJUSTMENT", amountCents: 190_000 } }); // already owes $1,900
-    const held = await addInventory(2); // $200 against $50 -> owes $2,050
-    expect(held.status).toBe("ON_HOLD");
-    expect(await bal()).toMatchObject({ credit: 0, outstanding: 205_000 });
-    expect(await stock()).toEqual({ onHand: 2, reserved: 0 }); // not stocked yet
-    await inv.approveInventoryHold(held.id, admin);
-    expect(await stock()).toEqual({ onHand: 4, reserved: 0 });
-    await expect(inv.approveInventoryHold(held.id, admin)).rejects.toThrow(/not on hold/);
-
-    const second = await addInventory(1); // $100, credit is 0 -> held
-    expect(second.status).toBe("ON_HOLD");
-    expect((await bal()).outstanding).toBe(215_000);
-    await inv.cancelInventoryOrder(second.id, owner, "changed my mind");
-    expect((await bal()).outstanding).toBe(205_000);
-    expect(await stock()).toEqual({ onHand: 4, reserved: 0 });
-    await db.ledgerEntry.create({ data: { storeId, bucket: "OUTSTANDING", type: "ADJUSTMENT", amountCents: -190_000 } }); // back to owing $150 for the next tests
+    const before = { bal: await bal(), stock: await stock() };
+    const id = await inv.createInventoryDraft(storeId, admin.id, { items: [{ productId: product, qty: 2 }] }); // $200 vs $50 -> would owe $2,050
+    await expect(inv.submitInventoryOrder(id, owner)).rejects.toThrow(/limit/);
+    expect(await bal()).toEqual(before.bal);
+    expect(await stock()).toEqual(before.stock);
+    await db.ledgerEntry.create({ data: { storeId, bucket: "SHIPPING", type: "ADJUSTMENT", amountCents: 10_000 } }); // unpaid shipping counts too
+    const one = await inv.createInventoryDraft(storeId, admin.id, { items: [{ productId: product, qty: 1 }] }); // $100 vs $50 -> $1,900 + $100 + $50 > $2,000
+    await expect(inv.submitInventoryOrder(one, owner)).rejects.toThrow(/limit/);
+    await db.ledgerEntry.create({ data: { storeId, bucket: "SHIPPING", type: "ADJUSTMENT", amountCents: -10_000 } });
+    expect((await addInventory(1)).status).toBe("RECEIVED"); // owes $1,950, inside the limit
+    expect(await stock()).toEqual({ onHand: before.stock.onHand + 1, reserved: 0 });
+    await db.ledgerEntry.create({ data: { storeId, bucket: "OUTSTANDING", type: "ADJUSTMENT", amountCents: -180_000 } }); // $150 owed
+    expect((await addInventory(1)).status).toBe("RECEIVED"); // credit is 0 -> owes $250
+    await db.ledgerEntry.create({ data: { storeId, bucket: "OUTSTANDING", type: "ADJUSTMENT", amountCents: -10_000 } }); // back to owing $150 for the next tests
   });
 
   it("top-up: only the owner asks, one request at a time, the admin records the payment (owed money first) and closes it", async () => {

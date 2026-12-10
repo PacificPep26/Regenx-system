@@ -3,3 +3,6 @@ export const CUT_OFF_MESSAGE = "Mother Fucker You Cut Off";
 export const TOPUP_USDT_ADDRESS = "0xCbb8C5a7Ab4a39E9aC7296f7621d33AA56264f91";
 /** Support WhatsApp number (+84 82 688 8108), digits only for wa.me. */
 export const SUPPORT_WHATSAPP = "84826888108";
+/** Wise bank-transfer details shown to stores (label, value). Empty = the Wise tab stays hidden until filled. */
+export const WISE_PAY_URL = "https://wise.com/pay/business/regenxlabsbiollc"; // Wise payment link (wise.com/pay/...), the same link the Wise QR encodes
+export const WISE_DETAILS: { label: string; value: string }[] = [];

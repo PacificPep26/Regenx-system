@@ -49,9 +49,9 @@ export async function createInventoryOrder(raw: unknown): Promise<InvResult> {
     const id = await createInventoryDraft(store.id, user.id, { items: d.items, notes: d.notes });
     if (d.submit) {
       try {
-        const status = await submitInventoryOrder(id, user);
+        await submitInventoryOrder(id, user);
         refresh(store.slug);
-        return { ok: status === "ON_HOLD" ? "Over your credit: on hold until you add funds and the admin approves." : "Added to your inventory.", id };
+        return { ok: "Added to your inventory.", id };
       } catch (e) {
         refresh(store.slug);
         return { ...fail(e), id }; // draft stays so it can be fixed and resubmitted
@@ -67,9 +67,9 @@ export async function createInventoryOrder(raw: unknown): Promise<InvResult> {
 export async function submitInventory(id: string): Promise<InvResult> {
   try {
     const { o, user } = await load(id);
-    const status = await submitInventoryOrder(id, user);
+    await submitInventoryOrder(id, user);
     refresh(o.store.slug);
-    return { ok: status === "ON_HOLD" ? "Over your credit: on hold until the admin approves." : "Added to your inventory." };
+    return { ok: "Added to your inventory." };
   } catch (e) {
     return fail(e);
   }

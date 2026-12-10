@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { Copy, MessageCircle, Plus, X } from "lucide-react";
 import { requestStoreTopUp } from "@/app/actions/topups";
 import QRCode from "qrcode";
-import { SUPPORT_WHATSAPP, TOPUP_USDT_ADDRESS } from "@/lib/constants";
+import { SUPPORT_WHATSAPP, TOPUP_USDT_ADDRESS, WISE_DETAILS, WISE_PAY_URL } from "@/lib/constants";
 
 /** Partner: ask the admin to add funds, then pay in USDT. `suggested` (cents) is what restores the weekly minimum balance. */
 export function TopUpButton({ storeId, storeName = "", suggested, pending: waiting, request, className = "" }: { storeId: string; storeName?: string; suggested: number; pending: boolean; request?: { id: string; amountCents: number } | null; className?: string }) {
@@ -16,6 +16,9 @@ export function TopUpButton({ storeId, storeName = "", suggested, pending: waiti
   const [note, setNote] = useState("");
   const [sent, setSent] = useState<string>();
   const [copied, setCopied] = useState(false);
+  const [method, setMethod] = useState<"crypto" | "wise">("crypto");
+  const hasWise = WISE_DETAILS.length > 0 || !!WISE_PAY_URL;
+  const wise = method === "wise" && hasWise;
   const [msg, setMsg] = useState<{ error?: string; ok?: string }>();
   const send = () =>
     start(async () => {
@@ -30,6 +33,10 @@ export function TopUpButton({ storeId, storeName = "", suggested, pending: waiti
   useEffect(() => {
     if (open && !qr) QRCode.toDataURL(TOPUP_USDT_ADDRESS, { margin: 1, width: 240 }).then(setQr);
   }, [open, qr]);
+  const [wiseQr, setWiseQr] = useState("");
+  useEffect(() => {
+    if (open && WISE_PAY_URL && !wiseQr) QRCode.toDataURL(WISE_PAY_URL, { margin: 1, width: 240 }).then(setWiseQr);
+  }, [open, wiseQr]);
   const [done, setDone] = useState(false);
   const was = useRef(waiting);
   // Waiting: one SSE connection; the server pushes "closed" the moment the admin records or dismisses it. EventSource reconnects by itself.
@@ -45,7 +52,7 @@ export function TopUpButton({ storeId, storeName = "", suggested, pending: waiti
   }, [waiting]);
   const paying = !done && (sent !== undefined || (waiting && !!request));
   const payAmount = sent ?? ((request?.amountCents ?? 0) / 100).toFixed(2);
-  const wa = `https://wa.me/${SUPPORT_WHATSAPP}?text=${encodeURIComponent(`Hi RegenX, top-up for ${storeName || "my store"}: $${payAmount} USDT${request ? ` (request ${request.id})` : ""}. I need help.`)}`;
+  const wa = `https://wa.me/${SUPPORT_WHATSAPP}?text=${encodeURIComponent(`Hi RegenX, top-up for ${storeName || "my store"}: $${payAmount} via ${wise ? "Wise" : "USDT"}${request ? ` (request ${request.id})` : ""}. I need help.`)}`;
   return (
     <>
       <button
@@ -55,6 +62,7 @@ export function TopUpButton({ storeId, storeName = "", suggested, pending: waiti
           setSent(undefined);
           setDone(false);
           setCopied(false);
+          setMethod("crypto");
           setAmount(suggested > 0 ? String(Math.ceil(suggested / 100)) : ""); // whole dollars, easier to send by crypto
           setOpen(true);
         }}
@@ -74,22 +82,56 @@ export function TopUpButton({ storeId, storeName = "", suggested, pending: waiti
               </div>
             ) : paying ? (
               <div className="space-y-3 p-4 text-sm">
-                <div className="border border-line bg-gray-50 p-3 text-center">
-                  <p className="text-xs uppercase tracking-wide text-gray-500">Amount to send</p>
-                  <p className="text-3xl font-bold text-navy">{payAmount} <span className="text-base font-semibold text-gray-500">USDT</span></p>
-                  <p className="text-xs text-gray-500">Send exactly this amount, cents included. 1 USDT = $1.</p>
-                </div>
-                <p className="text-gray-600">Scan or copy the address. Use <b>Tether (USDT) on the Ethereum network (ERC-20)</b>:</p>
-                {qr && <img src={qr} alt="USDT wallet QR code" width={180} height={180} className="mx-auto border border-line" />}
-                <div className="break-all border border-line bg-gray-50 p-3 font-mono text-xs">{TOPUP_USDT_ADDRESS}</div>
-                <button className="btn w-full justify-center" onClick={() => { navigator.clipboard?.writeText(TOPUP_USDT_ADDRESS); setCopied(true); }}><Copy size={14} /> {copied ? "Copied" : "Copy address"}</button>
-                <p className="text-xs text-red">Only USDT on Ethereum. Other coins or networks are lost. Processing takes about 3 minutes.</p>
+                {hasWise && (
+                  <div className="grid grid-cols-2 border border-line text-center font-semibold">
+                    {(["crypto", "wise"] as const).map((m) => (
+                      <button key={m} className={`min-h-11 ${method === m ? "bg-navy text-white" : "bg-white text-navy"}`} onClick={() => { setMethod(m); setCopied(false); }}>{m === "crypto" ? "Crypto (USDT)" : "Wise"}</button>
+                    ))}
+                  </div>
+                )}
+                {wise ? (
+                  <>
+                    <div className="border border-line bg-gray-50 p-3 text-center">
+                      <p className="text-xs uppercase tracking-wide text-gray-500">Amount to send</p>
+                      <p className="text-3xl font-bold text-navy">${payAmount} <span className="text-base font-semibold text-gray-500">USD</span></p>
+                      <p className="text-xs text-gray-500">Send exactly this amount, cents included.</p>
+                    </div>
+                    {WISE_PAY_URL && (
+                      <>
+                        {wiseQr && <img src={wiseQr} alt="Wise payment QR code" width={180} height={180} className="mx-auto border border-line" />}
+                        <a className="btn w-full justify-center" target="_blank" rel="noreferrer" href={WISE_PAY_URL}>Pay with Wise</a>
+                      </>
+                    )}
+                    <dl className="divide-y divide-line border border-line">
+                      {WISE_DETAILS.map((d) => (
+                        <div key={d.label} className="flex items-center justify-between gap-3 px-3 py-2">
+                          <div className="min-w-0"><dt className="text-xs text-gray-500">{d.label}</dt><dd className="break-all font-semibold">{d.value}</dd></div>
+                          <button className="btn h-8 w-8 shrink-0 px-0" aria-label={`Copy ${d.label}`} onClick={() => navigator.clipboard?.writeText(d.value)}><Copy size={14} /></button>
+                        </div>
+                      ))}
+                    </dl>
+                    <p className="text-xs text-gray-600">Put <b>{storeName || "your store name"}</b> in the transfer reference. Wise transfers can take 1 to 2 business days.</p>
+                  </>
+                ) : (
+                  <>
+                    <div className="border border-line bg-gray-50 p-3 text-center">
+                      <p className="text-xs uppercase tracking-wide text-gray-500">Amount to send</p>
+                      <p className="text-3xl font-bold text-navy">{payAmount} <span className="text-base font-semibold text-gray-500">USDT</span></p>
+                      <p className="text-xs text-gray-500">Send exactly this amount, cents included. 1 USDT = $1.</p>
+                    </div>
+                    <p className="text-gray-600">Scan or copy the address. Use <b>Tether (USDT) on the Ethereum network (ERC-20)</b>:</p>
+                    {qr && <img src={qr} alt="USDT wallet QR code" width={180} height={180} className="mx-auto border border-line" />}
+                    <div className="break-all border border-line bg-gray-50 p-3 font-mono text-xs">{TOPUP_USDT_ADDRESS}</div>
+                    <button className="btn w-full justify-center" onClick={() => { navigator.clipboard?.writeText(TOPUP_USDT_ADDRESS); setCopied(true); }}><Copy size={14} /> {copied ? "Copied" : "Copy address"}</button>
+                    <p className="text-xs text-red">Only USDT on Ethereum. Other coins or networks are lost. Processing takes about 3 minutes.</p>
+                  </>
+                )}
                 <p role="status" className="font-semibold text-navy">Waiting for confirmation. Your balance updates once the admin records the payment.</p>
                 <a className="btn w-full justify-center" target="_blank" rel="noreferrer" href={wa}><MessageCircle size={14} /> Contact support (WhatsApp)</a>
               </div>
             ) : (
               <div className="space-y-3 p-4 text-sm">
-                <p className="text-gray-600">Tell us how much you want to add. You get the crypto wallet to pay right after.</p>
+                <p className="text-gray-600">Tell us how much you want to add. You get the payment details (crypto or Wise) right after.</p>
                 <div>
                   <label className="label">Amount ($)</label>
                   <input className="input" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} />
