@@ -36,7 +36,8 @@ export function AddFunds({ storeId, storeName, required, credit, outstanding, sh
   }
   const a = cents > 0 ? allocatePayment(cents, { outstandingCents: outstanding, shippingCents: shipping }) : null;
   const newCredit = credit + (a?.creditCents ?? 0);
-  const quick = [required - credit, required].filter((v, i, arr) => v > 0 && arr.indexOf(v) === i);
+  // pay this to end with the full deposit and nothing owed (e.g. credit -$219.64 -> $10,219.64)
+  const quick = [required - credit + outstanding + shipping].filter((v) => v > 0);
 
   const row = (label: string, v: number, strong = false) => (
     <div className={`flex justify-between ${strong ? "font-bold" : ""}`}><span>{label}</span><span className="tabular-nums">{formatUSD(v)}</span></div>
@@ -73,7 +74,7 @@ export function AddFunds({ storeId, storeName, required, credit, outstanding, sh
                     <div className="mt-1 flex flex-wrap gap-1">
                       {quick.map((v) => (
                         <button key={v} type="button" className="btn h-7 px-2 text-xs" onClick={() => setAmount((v / 100).toFixed(2))}>
-                          {v === required - credit ? "Replenish " : "Full deposit "}{formatUSD(v)}
+                          Replenish {formatUSD(v)}
                         </button>
                       ))}
                     </div>

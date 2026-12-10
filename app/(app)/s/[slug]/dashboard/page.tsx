@@ -59,7 +59,8 @@ export default async function StoreDashboard({ params, searchParams }: { params:
   const invUnits = invRows[0]?.units ?? 0;
   const invValue = Math.round((Number(invRows[0]?.value ?? 0) * (10000 - store.discountBps)) / 10000);
 
-  const topUpPending = user.role === "PARTNER_OWNER" ? (await db.topUpRequest.count({ where: { storeId: store.id, status: "REQUESTED" } })) > 0 : false;
+  const openTopUp = user.role === "PARTNER_OWNER" ? await db.topUpRequest.findFirst({ where: { storeId: store.id, status: "REQUESTED" }, select: { id: true, amountCents: true } }) : null;
+  const topUpPending = !!openTopUp;
   const counts = Object.fromEntries(byStatus.map((g) => [g.status, g._count]));
   const pctRaw = store.requiredBalanceCents ? (bal.CREDIT / store.requiredBalanceCents) * 100 : 0;
   const pct = Math.max(0, Math.min(100, pctRaw));
@@ -151,7 +152,7 @@ export default async function StoreDashboard({ params, searchParams }: { params:
                     {replenish > 0 && <><b><Money cents={replenish} /></b> to restore your deposit by {fmtDate(dueDate)}</>}
                     {bal.SHIPPING > 0 && <Link href={`${base}/ledger`} className="ml-2 border border-red px-1.5 py-0.5 text-[11px] font-semibold text-red">Shipping due <Money cents={bal.SHIPPING} /></Link>}
                   </span>
-                  {user.role === "PARTNER_OWNER" && <TopUpButton className="h-8 px-2 text-xs" storeId={store.id} suggested={replenish} pending={topUpPending} />}
+                  {user.role === "PARTNER_OWNER" && <TopUpButton className="h-8 px-2 text-xs" storeId={store.id} storeName={store.name} suggested={replenish} pending={topUpPending} request={openTopUp} />}
                 </div>
               )}
               <dl className="mt-3 grid grid-cols-2 gap-3 text-sm sm:grid-cols-3">

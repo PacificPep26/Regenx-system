@@ -15,7 +15,7 @@ export default async function InventoryOrderPage({ params }: { params: Promise<{
   const { user, store, canSeePrices } = await requireStore(slug);
   const o = await db.inventoryOrder.findUnique({ where: { id }, include: { items: { include: { product: true } } } });
   if (!o || o.storeId !== store.id) notFound();
-  const topUps = user.role === "PARTNER_OWNER" && o.status === "ON_HOLD" ? await db.topUpRequest.count({ where: { storeId: store.id, status: "REQUESTED" } }) : 0;
+  const openTopUp = user.role === "PARTNER_OWNER" && o.status === "ON_HOLD" ? await db.topUpRequest.findFirst({ where: { storeId: store.id, status: "REQUESTED" }, select: { id: true, amountCents: true } }) : null;
   const base = `/s/${slug}/inventory`;
   const steps: [string, Date | null][] = [["Created", o.createdAt], ["Submitted", o.submittedAt], ["Approved", o.approvedAt], ["In your stock", o.receivedAt], ["Cancelled", o.cancelledAt]];
   return (
@@ -29,7 +29,7 @@ export default async function InventoryOrderPage({ params }: { params: Promise<{
       {o.status === "ON_HOLD" && canSeePrices && (
         <div className="flex flex-wrap items-center justify-between gap-2 border-l-4 border-red bg-red/5 px-3 py-2 text-sm text-red">
           <span>On hold: over your credit by <b>${(o.overageCents / 100).toFixed(2)}</b>. Add funds so the admin can approve it.</span>
-          {user.role === "PARTNER_OWNER" && <TopUpButton storeId={store.id} suggested={o.overageCents} pending={topUps > 0} />}
+          {user.role === "PARTNER_OWNER" && <TopUpButton storeId={store.id} storeName={store.name} suggested={o.overageCents} pending={!!openTopUp} request={openTopUp} />}
         </div>
       )}
       <InventoryActions id={o.id} status={o.status} role={user.role} />

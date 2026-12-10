@@ -22,7 +22,7 @@ export function TopUpAdminButtons({ id, amount }: { id: string; amount: string }
         className="btn-primary"
         disabled={busy}
         onClick={async () => {
-          const method = await prompt({ title: `Record ${amount}`, message: "How did the money arrive? (e.g. Wire, ACH)", input: { label: "Method", required: true }, confirmLabel: "Next" });
+          const method = await prompt({ title: `Record ${amount}`, message: "How did the money arrive? (e.g. USDT, Wire, ACH)", input: { label: "Method", required: true, placeholder: "USDT" }, confirmLabel: "Next" });
           if (method === null) return;
           const reference = await prompt({ title: "Reference", message: "Transfer or confirmation number (optional).", input: { label: "Reference" }, confirmLabel: "Record payment" });
           if (reference !== null) start(async () => done(await fulfillStoreTopUp(id, amount.replace(/[$,]/g, ""), method, reference)));

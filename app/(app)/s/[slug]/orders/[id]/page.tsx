@@ -15,7 +15,7 @@ export default async function OrderPage({ params, searchParams }: { params: Prom
   const o = await loadOrder(id);
   if (!o || o.storeId !== store.id) notFound();
   const base = `/s/${slug}`;
-  const waiting = o.status === "ON_HOLD" && user.role === "PARTNER_OWNER" ? (await db.topUpRequest.count({ where: { storeId: store.id, status: "REQUESTED" } })) > 0 : false;
+  const openTopUp = o.status === "ON_HOLD" && user.role === "PARTNER_OWNER" ? await db.topUpRequest.findFirst({ where: { storeId: store.id, status: "REQUESTED" }, select: { id: true, amountCents: true } }) : null;
   return (
     <div>
       <div className="mb-3 flex items-center justify-between text-sm">
@@ -25,7 +25,7 @@ export default async function OrderPage({ params, searchParams }: { params: Prom
       {o.status === "ON_HOLD" && canSeePrices && (
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-l-4 border-red bg-red/5 px-3 py-2 text-sm text-red">
           <span>On hold: over your credit by <b>{formatUSD(o.overageCents)}</b>. Add funds so the admin can approve it.</span>
-          {user.role === "PARTNER_OWNER" && <TopUpButton storeId={store.id} suggested={o.overageCents} pending={waiting} />}
+          {user.role === "PARTNER_OWNER" && <TopUpButton storeId={store.id} storeName={store.name} suggested={o.overageCents} pending={!!openTopUp} request={openTopUp} />}
         </div>
       )}
       <OrderDetail
