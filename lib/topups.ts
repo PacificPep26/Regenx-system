@@ -3,6 +3,7 @@ import { db } from "./db";
 import { audit } from "./audit";
 import { notify } from "./notify";
 import { formatUSD } from "./money";
+import { topUpClosed } from "./topupBus";
 import { UserError, recordPayment } from "./orders";
 
 type Actor = { id: string; role: string };
@@ -29,6 +30,7 @@ export async function fulfillTopUp(id: string, actor: Actor, p: { amountCents: n
   await recordPayment(r.storeId, actor, p);
   await db.topUpRequest.update({ where: { id }, data: { status: "DONE", resolvedAt: new Date() } });
   await audit(db, actor.id, "topup.done", "TopUpRequest", id, { amountCents: p.amountCents });
+  topUpClosed(r.storeId);
 }
 
 export async function dismissTopUp(id: string, actor: Actor) {
@@ -37,4 +39,5 @@ export async function dismissTopUp(id: string, actor: Actor) {
   if (r.status !== "REQUESTED") throw new UserError("This request is already closed.");
   await db.topUpRequest.update({ where: { id }, data: { status: "DISMISSED", resolvedAt: new Date() } });
   await audit(db, actor.id, "topup.dismiss", "TopUpRequest", id);
+  topUpClosed(r.storeId);
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import type { Role } from "@prisma/client";
 import {
@@ -21,6 +21,7 @@ export function Nav({ role, userName, stores, totalStores = stores.length, unrea
   const [open, setOpen] = useState(false);
   const drawer = useRef<HTMLElement>(null);
   const path = usePathname();
+  const router = useRouter();
   const [live, setLive] = useState<Unread & { newOrders?: Record<string, number> }>(unread);
   const [toast, setToast] = useState<{ title: string; link: string | null } | null>(null);
   const seenLatest = useRef(unread.latest?.id);
@@ -44,6 +45,9 @@ export function Nav({ role, userName, stores, totalStores = stores.length, unrea
         setLive(d);
         if (d.latest && d.latest.id !== seenLatest.current) {
           seenLatest.current = d.latest.id;
+          // a new event changed data somewhere: re-read the open page once, unless the user is typing
+          const el = document.activeElement;
+          if (!(el instanceof HTMLElement && el.matches("input, textarea, select, [contenteditable]")) && !document.querySelector('[role="dialog"]')) router.refresh();
           // no toast for what the user is already looking at (e.g. the open chat)
           if (d.notifications > 0 && d.latest.link !== livePath.current) setToast({ title: d.latest.title, link: d.latest.link });
         }

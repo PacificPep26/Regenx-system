@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Copy, MessageCircle, Plus, X } from "lucide-react";
 import { requestStoreTopUp } from "@/app/actions/topups";
@@ -25,7 +25,20 @@ export function TopUpButton({ storeId, storeName = "", suggested, pending: waiti
         router.refresh();
       }
     });
-  const paying = sent !== undefined || (waiting && !!request);
+  const [done, setDone] = useState(false);
+  const was = useRef(waiting);
+  // Waiting: one SSE connection; the server pushes "closed" the moment the admin records or dismisses it. EventSource reconnects by itself.
+  useEffect(() => {
+    if (!waiting) return;
+    const es = new EventSource(`/api/topup-status?storeId=${storeId}`);
+    es.addEventListener("closed", () => { es.close(); router.refresh(); });
+    return () => es.close();
+  }, [waiting, storeId, router]);
+  useEffect(() => {
+    if (was.current && !waiting) { setSent(undefined); setDone(true); }
+    was.current = waiting;
+  }, [waiting]);
+  const paying = !done && (sent !== undefined || (waiting && !!request));
   const payAmount = sent ?? ((request?.amountCents ?? 0) / 100).toFixed(2);
   const wa = `https://wa.me/${SUPPORT_WHATSAPP}?text=${encodeURIComponent(`Hi RegenX, top-up for ${storeName || "my store"}: $${payAmount} USDT${request ? ` (request ${request.id})` : ""}. I need help.`)}`;
   return (
@@ -35,6 +48,7 @@ export function TopUpButton({ storeId, storeName = "", suggested, pending: waiti
         onClick={() => {
           setMsg(undefined);
           setSent(undefined);
+          setDone(false);
           setCopied(false);
           setAmount(suggested > 0 ? (suggested / 100).toFixed(2) : "");
           setOpen(true);
@@ -46,10 +60,14 @@ export function TopUpButton({ storeId, storeName = "", suggested, pending: waiti
         <div className="fixed inset-0 z-[60] flex items-end justify-center bg-black/40 sm:items-center sm:p-4" onMouseDown={() => setOpen(false)}>
           <div role="dialog" aria-modal="true" className="max-h-[92vh] w-full max-w-md overflow-y-auto bg-white" onMouseDown={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between border-b border-line px-4 py-3">
-              <h2 className="font-bold text-navy">{paying ? "Send payment" : "Request top-up"}</h2>
+              <h2 className="font-bold text-navy">{done ? "Payment received" : paying ? "Send payment" : "Request top-up"}</h2>
               <button className="btn h-8 w-8 px-0" aria-label="Close" onClick={() => setOpen(false)}><X size={16} /></button>
             </div>
-            {paying ? (
+            {done ? (
+              <div className="space-y-3 p-4 text-sm">
+                <p role="status" className="font-semibold text-navy">Your payment was recorded and your balance is updated.</p>
+              </div>
+            ) : paying ? (
               <div className="space-y-3 p-4 text-sm">
                 <p className="text-2xl font-bold text-navy">${payAmount} <span className="text-sm font-semibold text-gray-500">USDT</span></p>
                 <p className="text-gray-600">Send exactly this amount in <b>Tether (USDT) on the Ethereum network (ERC-20)</b> to:</p>
@@ -75,8 +93,8 @@ export function TopUpButton({ storeId, storeName = "", suggested, pending: waiti
               </div>
             )}
             <div className="flex justify-end gap-2 border-t border-line px-4 py-3">
-              <button className="btn" onClick={() => setOpen(false)}>{paying ? "Close" : "Back"}</button>
-              {!paying && <button className="btn-primary" disabled={busy || !amount.trim()} onClick={send}>Send request</button>}
+              <button className="btn" onClick={() => setOpen(false)}>{paying || done ? "Close" : "Back"}</button>
+              {!paying && !done && <button className="btn-primary" disabled={busy || !amount.trim()} onClick={send}>Send request</button>}
             </div>
           </div>
         </div>
