@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Copy, MessageCircle, Plus, X } from "lucide-react";
 import { requestStoreTopUp } from "@/app/actions/topups";
+import QRCode from "qrcode";
 import { SUPPORT_WHATSAPP, TOPUP_USDT_ADDRESS } from "@/lib/constants";
 
 /** Partner: ask the admin to add funds, then pay in USDT. `suggested` (cents) is what restores the weekly minimum balance. */
@@ -25,6 +26,10 @@ export function TopUpButton({ storeId, storeName = "", suggested, pending: waiti
         router.refresh();
       }
     });
+  const [qr, setQr] = useState("");
+  useEffect(() => {
+    if (open && !qr) QRCode.toDataURL(TOPUP_USDT_ADDRESS, { margin: 1, width: 240 }).then(setQr);
+  }, [open, qr]);
   const [done, setDone] = useState(false);
   const was = useRef(waiting);
   // Waiting: one SSE connection; the server pushes "closed" the moment the admin records or dismisses it. EventSource reconnects by itself.
@@ -50,7 +55,7 @@ export function TopUpButton({ storeId, storeName = "", suggested, pending: waiti
           setSent(undefined);
           setDone(false);
           setCopied(false);
-          setAmount(suggested > 0 ? (suggested / 100).toFixed(2) : "");
+          setAmount(suggested > 0 ? String(Math.ceil(suggested / 100)) : ""); // whole dollars, easier to send by crypto
           setOpen(true);
         }}
       >
@@ -69,8 +74,13 @@ export function TopUpButton({ storeId, storeName = "", suggested, pending: waiti
               </div>
             ) : paying ? (
               <div className="space-y-3 p-4 text-sm">
-                <p className="text-2xl font-bold text-navy">${payAmount} <span className="text-sm font-semibold text-gray-500">USDT</span></p>
-                <p className="text-gray-600">Send exactly this amount in <b>Tether (USDT) on the Ethereum network (ERC-20)</b> to:</p>
+                <div className="border border-line bg-gray-50 p-3 text-center">
+                  <p className="text-xs uppercase tracking-wide text-gray-500">Amount to send</p>
+                  <p className="text-3xl font-bold text-navy">{payAmount} <span className="text-base font-semibold text-gray-500">USDT</span></p>
+                  <p className="text-xs text-gray-500">Send exactly this amount, cents included. 1 USDT = $1.</p>
+                </div>
+                <p className="text-gray-600">Scan or copy the address. Use <b>Tether (USDT) on the Ethereum network (ERC-20)</b>:</p>
+                {qr && <img src={qr} alt="USDT wallet QR code" width={180} height={180} className="mx-auto border border-line" />}
                 <div className="break-all border border-line bg-gray-50 p-3 font-mono text-xs">{TOPUP_USDT_ADDRESS}</div>
                 <button className="btn w-full justify-center" onClick={() => { navigator.clipboard?.writeText(TOPUP_USDT_ADDRESS); setCopied(true); }}><Copy size={14} /> {copied ? "Copied" : "Copy address"}</button>
                 <p className="text-xs text-red">Only USDT on Ethereum. Other coins or networks are lost. Processing takes about 3 minutes.</p>
