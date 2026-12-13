@@ -1,13 +1,13 @@
 import Link from "next/link";
-import { ChevronLeft } from "lucide-react";
+import { ChevronLeft, Download } from "lucide-react";
 import { notFound } from "next/navigation";
-import { DetailItems } from "@/components/DetailItems";
 import { boxSize, isPen } from "@/lib/productKind";
 import { db } from "@/lib/db";
 import { requireStore } from "@/lib/auth";
 import { InventoryActions } from "@/components/InventoryActions";
 import { TopUpButton } from "@/components/TopUpButton";
 import { invBadge } from "@/lib/inventoryLabels";
+import { CopyOrder } from "@/components/CopyOrder";
 import { Badge, Money, fmtDateTime } from "@/components/ui";
 
 export default async function InventoryOrderPage({ params }: { params: Promise<{ slug: string; id: string }> }) {
@@ -35,25 +35,35 @@ export default async function InventoryOrderPage({ params }: { params: Promise<{
       <InventoryActions id={o.id} status={o.status} role={user.role} />
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <section className="panel p-3 lg:col-span-2">
-          <DetailItems items={o.items.map((i) => {
+          <div className="mb-2 flex justify-end gap-2"><CopyOrder text={o.items.map((i) => {
             const kit = isPen(i.product.name);
             const per = boxSize(i.product.name);
             const boxed = !kit && i.qty % per === 0;
-            const boxes = i.qty / per;
+            const qty = boxed ? i.qty / per : i.qty;
             const unit = kit ? "kit" : boxed ? "box" : "vial";
-            const quantity = kit ? `${i.qty} kit${i.qty !== 1 ? "s" : ""}`
-              : boxed ? `${boxes} box${boxes !== 1 ? "es" : ""} · ${i.qty} vials` : `${i.qty} vial${i.qty !== 1 ? "s" : ""}`;
-            return { id: i.id, search: `${i.product.name} ${i.product.strength} ${i.product.sku}`,
-              row: <div className="flex flex-wrap items-start justify-between gap-3 text-sm">
-                <div className="min-w-0 flex-1 break-words">
-                  <div className="font-semibold">{i.product.name} <span className="font-normal text-gray-600">{i.product.strength}</span></div>
-                  <div className="mt-1 text-gray-700">{quantity}</div>
-                  <details className="text-xs text-gray-600"><summary className="cursor-pointer">Product code</summary><span className="break-all">{i.product.sku}</span></details>
-                </div>
-                {canSeePrices && <div className="shrink-0 text-right"><Money cents={i.qty * i.unitPriceCents} className="font-semibold" /><div className="text-xs text-gray-600"><Money cents={i.unitPriceCents * (boxed ? per : 1)} /> / {unit}</div></div>}
-              </div>,
-            };
-          })} />
+            return `${i.product.name} ${i.product.strength}\t${qty} ${unit}${qty !== 1 ? (unit === "box" ? "es" : "s") : ""}`;
+          }).join("\n")} /><a className="btn h-8 px-2 text-xs" href={`/api/store/${slug}/inventory/orders/${o.id}/export`}><Download size={14} /> Spreadsheet (CSV)</a></div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead><tr className="border-b border-line text-left text-xs uppercase text-gray-500"><th className="py-1 pr-2 font-semibold">Product</th><th className="px-2 py-1 text-right font-semibold">Qty</th>{canSeePrices && <><th className="px-2 py-1 text-right font-semibold">Price</th><th className="py-1 pl-2 text-right font-semibold">Total</th></>}</tr></thead>
+              <tbody>
+                {o.items.map((i) => {
+                  const kit = isPen(i.product.name);
+                  const per = boxSize(i.product.name);
+                  const boxed = !kit && i.qty % per === 0;
+                  const qty = boxed ? i.qty / per : i.qty;
+                  const unit = kit ? "kit" : boxed ? "box" : "vial";
+                  return (
+                    <tr key={i.id} className="border-b border-line/60 align-top">
+                      <td className="py-1.5 pr-2"><span className="font-semibold">{i.product.name}</span> <span className="text-gray-600">{i.product.strength}</span></td>
+                      <td className="whitespace-nowrap px-2 py-1.5 text-right">{qty} {unit}{qty !== 1 ? (unit === "box" ? "es" : "s") : ""}</td>
+                      {canSeePrices && <><td className="whitespace-nowrap px-2 py-1.5 text-right"><Money cents={i.unitPriceCents * (boxed ? per : 1)} /></td><td className="whitespace-nowrap py-1.5 pl-2 text-right font-semibold"><Money cents={i.qty * i.unitPriceCents} /></td></>}
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
           {canSeePrices && o.status !== "DRAFT" && (
             <dl className="mt-2 space-y-1 border-t border-line pt-2 text-sm">
               <div className="flex justify-between"><dt>Subtotal</dt><dd><Money cents={o.subtotalCents} /></dd></div>

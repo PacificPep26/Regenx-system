@@ -42,7 +42,7 @@ export async function reserveStoreStock(tx: Tx, storeId: string, orderId: string
 
 /** Alert at or below this many units when the owner has not set a minimum of their own. */
 export const DEFAULT_LOW_STOCK = 5;
-export const DEFAULT_LOW_STOCK_VIAL = 10;
+export const DEFAULT_LOW_STOCK_VIAL = 9; // Low only once a store has less than one full box (10 vials)
 export const effectiveMinimum = (reorderLevel: number, productName: string) =>
   reorderLevel > 0 ? reorderLevel : isPen(productName) ? DEFAULT_LOW_STOCK : DEFAULT_LOW_STOCK_VIAL;
 

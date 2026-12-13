@@ -1,6 +1,36 @@
 # RegenX Partner Hub
 
-Central order and prepaid-credit management for RegenXLabs distribution partners (stores), GP fulfillment and RegenX admin.
+Central platform for RegenXLabs' wholesale distribution program. Partner stores prepay a deposit, stock inventory at wholesale, sell to their own customers, and a fulfillment partner (GP) packs and ships. The platform runs the money (prepaid credit, debt, shipping, weekly statements), stock, orders and payments for three roles.
+
+Live: https://regenxsystem.up.railway.app (Railway, auto-deploys on push to `main`).
+
+## Project summary (for a CV or portfolio)
+
+**What it is.** A full-stack B2B wholesale and fulfillment platform built end to end by one developer, with AI coding agents used for implementation and review: product design, data model, money logic, UI, tests, deployment and operations.
+
+**Scope at a glance** (counted from the repository)
+- About 11,700 lines of TypeScript/React, 45 pages, 25 database models, 20 migrations, 14 test files with 76 passing tests, about 60 commits.
+- Four roles (Admin, GP fulfillment, Partner owner, Partner staff) with strict per-store data isolation.
+- Deployed on Railway with a Postgres database, deploy-on-push, and production data operations done through audited one-off scripts.
+
+**Stack.** Next.js 15 (App Router, server actions, Turbopack), React 19, TypeScript, Tailwind CSS v4, Prisma 6, PostgreSQL 16, zod, JWT sessions (jose), bcrypt, Vitest, Playwright (screenshot and mobile checks), Docker for local Postgres, Railway for hosting.
+
+**What was built and the engineering behind it**
+- **Append-only money ledger.** All money is integer cents in an immutable `LedgerEntry` journal with three buckets (credit, outstanding debt, shipping). Balances are Postgres-trigger-maintained counters that tests assert equal the journal. Every money change locks the store row inside a transaction, so concurrent orders cannot overspend. Payments are allocated in a fixed order (debt, then shipping, then credit).
+- **Inventory model.** Stores buy inventory in boxes (10 vials) or kits at wholesale, from a prepaid deposit. Customer orders reserve, ship and release units from the store's own stock through an append-only stock journal. Debt is capped by a hard limit of $2,000 (goods plus unpaid shipping), enforced inside the transaction and covered by tests. The first inventory purchase gets a one-time discount.
+- **Weekly statements.** A scheduled job closes the previous Monday to Sunday week in New York time, creates one idempotent statement per store, and marks unpaid past-due statements overdue, which limits new ordering.
+- **Fulfillment workflow.** Queue, SLA aging, pick list, packing, shipping with carrier, tracking and fee, per-unit GP earnings and payout requests, low-stock alerts.
+- **Top-up payments.** Stores request funds and get payment instructions in a modal: crypto (USDT, with wallet address and generated QR code) or Wise (payment link and QR), each with its own fee, plus a WhatsApp support button with a prefilled message. The waiting screen updates the instant an admin records the payment, through a server-sent events stream. The admin records the payment through the normal ledger flow.
+- **Live sync.** Sidebar badges and toasts poll a cached endpoint; a new event refreshes the open page once, skipping it while the user is typing or a dialog is open.
+- **Premium REST API.** Per-store API keys (hashed, shown once, rate limited, idempotent on an external reference) to create and track orders.
+- **Security and access control.** Every store query goes through central guards (`requireStore`, `requireStoreById`); role-based visibility (GP never sees wholesale prices); hashed password-reset tokens, session revocation, login throttling, audit log of money and admin actions.
+- **Scale design.** Pagination and filtering in SQL, trigram indexes for search, bounded dashboards, a measured load test (10,000 orders, 200 stores, 5,000 products), per-instance caches documented with upgrade paths.
+- **UI.** Mobile-first, flat design system (white with red and navy accents), in-app dialogs, responsive tables and boards, checked at 360 px.
+- **Testing and operations.** Unit tests for the pure money rules and database integration tests for concurrency, cancellation refunds, statements, stock counters, inventory limits and top-ups. Playwright scripts for screenshots and mobile audits. Production changes through reviewed scripts run inside the container, in transactions, with checks after.
+
+**Role and approach.** Defined the business rules with the client in Vietnamese, turned them into a ledger and inventory design, iterated on UI from client screenshots, and used Codex and Claude as coding agents under review (diff, typecheck, tests, screenshots) before every push.
+
+Suggested CV line: *Built RegenX Partner Hub, a B2B wholesale and fulfillment platform (Next.js, TypeScript, PostgreSQL, Prisma) with an append-only money ledger, inventory and stock journals, weekly statements, multi-role access control, crypto and Wise top-up flows with real-time updates, 76 automated tests, deployed on Railway.*
 
 ## Run locally
 
@@ -9,50 +39,54 @@ docker compose up -d                 # Postgres on localhost:5434
 cp .env.example .env                 # then set SESSION_SECRET / CRON_SECRET
 pnpm install
 pnpm prisma migrate deploy
-pnpm db:seed                         # 254 vial SKUs from the updated 10-vial box PDF + demo users (SEED_DEMO=0 to skip demo)
+pnpm db:seed                         # vial SKUs from the price list + demo users (SEED_DEMO=0 to skip demo)
 pnpm dev
 ```
 
-Demo logins (password `1233`, change after first login):
+Demo logins (change the passwords after first login):
 
 | Email | Role |
 |---|---|
 | admin@regenx.local | Admin (RegenX) |
-| gp@regenx.local | GP Fulfillment manager |
+| gp@regenx.local | GP fulfillment manager |
 | alpha@partner.local | Owner, Alpha Peptides (Starter) |
 | beta@partner.local | Owner, Beta Wellness (Premium) |
 
 ## Roles
 
-- **Admin**: everything: stores, users, catalog prices, payments, adjustments, overage approval, statements.
-- **GP (FULFILLMENT)**: GP dashboard (queue, aging/SLA, pick list, per-store order inventory), fulfillment board, read-only view of every store's orders and customers, chat with stores. Never sees money.
-- **Partner owner / staff**: only their own store: customers, orders (form or CSV), chat, ledger, statements. Staff can be blocked from seeing $ per store.
+- **Admin**: everything: stores, users, catalog prices, payments, top-up requests, adjustments, statements.
+- **GP (FULFILLMENT)**: GP dashboard (queue, aging, pick list, per-store inventory), fulfillment board, read-only view of every store's orders and customers. Never sees wholesale money, only its own packing fee.
+- **Partner owner / staff**: only their own store: dashboard, inventory, customer orders (form or CSV), customers, ledger, statements, reports, plan and API. Staff can be blocked from seeing money.
 
-## Money rules (`lib/ledger.ts`, `lib/orders.ts`)
+## Money rules (`lib/ledger.ts`, `lib/orders.ts`, `lib/inventory.ts`)
 
-- Amounts are integer cents in an append-only `LedgerEntry` table with three buckets: `CREDIT` (prepaid), `OUTSTANDING` (overage owed), `SHIPPING` (owed). Balance = sum of entries.
-- Submit re-prices from the catalog, applies the tier discount (5% / 10%) and locks the store row, so concurrent orders cannot overspend. Any amount over credit goes to `OUTSTANDING` and the order is put `ON_HOLD` until an admin approves it.
-- Shipping fees are billed to `SHIPPING` and never reduce credit.
-- Payments are applied in this order: outstanding, then shipping, then credit.
-- A Monday cron (`/api/cron/weekly-statements`, `vercel.json`) closes the previous Mon–Sun week in New York time and issues statements. Statements past due become `OVERDUE`, which blocks new orders.
+- Amounts are integer cents in an append-only `LedgerEntry` with three buckets: `CREDIT` (prepaid), `OUTSTANDING` (debt), `SHIPPING` (owed). Balance = sum of entries; `Store.creditCents/outstandingCents/shippingCents` are trigger-maintained caches, never written directly.
+- The store deposit is $10,000. Dashboard shows credit minus outstanding; restoring the deposit needs `required - credit + outstanding + shipping`.
+- Adding inventory charges the wholesale cost from credit first. The part above credit becomes outstanding and is stocked at once, as long as outstanding plus unpaid shipping stays within **$2,000**. Above that the order is rejected until the store adds funds.
+- A store's first inventory purchase gets a one-time 5% discount. Customer orders take units from the store's stock and are not charged for goods again.
+- Shipping is entered by GP when shipping, goes to the `SHIPPING` bucket and never reduces credit.
+- Payments are allocated: outstanding, then shipping, then credit.
+- Every money mutation runs in a transaction that locks the store row.
 
-## Program rules (RegenXLabs partnership terms)
+## Top-up payments
 
-- Starter $10,000 / 5% and Premium $50,000 / 10%; credit is deducted at submit; shipping is billed separately.
-- Orders above available credit are held for admin approval and the excess is an *outstanding* balance, paid separately from replenishment.
-- With an **overdue** statement only fulfillment *beyond* the prepaid credit is paused; orders within credit still go through.
-- Weekly statements run **every Monday 11:00 UTC** from a Railway cron service (`statements-cron`) calling `/api/cron/weekly-statements` with `CRON_SECRET`.
-- Premium extras: order/tracking **REST API** (`/api/v1/orders`, key per store in the store's **Plan** tab), priority queue/inbox, insurance request. Per product: UPC and documentation links (admin Catalog). Per store: branding/labeling instructions shown to GP.
+- The owner presses **Request top-up**; the suggested amount restores the deposit, rounded up to whole dollars.
+- The modal shows how to pay: **crypto** (USDT on Ethereum to the wallet in `lib/constants.ts`, amount plus 0.6%) or **Wise** (payment link, amount plus a $10 exchange fee). Fees, wallet, Wise link and the WhatsApp support number are constants in `lib/constants.ts`.
+- The admin gets a notification, receives the money, and records it on `/topups` with the base amount (the credit), not the fee. The store's waiting screen updates immediately (`/api/topup-status`, server-sent events from an in-memory bus; with several server instances switch to Postgres LISTEN/NOTIFY or Redis).
+
+## Scheduled statements
+
+`GET /api/cron/weekly-statements` (Bearer `CRON_SECRET`) runs every Monday 11:00 UTC, closes the previous week in New York time and issues statements. Check how it is scheduled in the hosting service before relying on it.
 
 ## Tests
 
 ```bash
-pnpm test                                                       # unit tests (money rules)
+pnpm test                                                       # unit tests
 TEST_DATABASE_URL=postgresql://regenx:regenx@localhost:5434/regenx_test pnpm test   # + DB integration
 ```
 
-Create the test DB once: `docker compose exec db psql -U regenx -c "CREATE DATABASE regenx_test;"`, then run `DATABASE_URL=<test url> pnpm prisma migrate deploy`.
+Create the test DB once: `docker compose exec db psql -U regenx -c "CREATE DATABASE regenx_test;"`, then run `DATABASE_URL=<test url> pnpm prisma migrate deploy`. Tests truncate tables, so never point them at a real database.
 
 ## Catalog data
 
-The updated wholesale price list (`RegenX_10_Vial_Box_Pricing_Updated.pdf`, `prisma/seed/products.csv`, `duplicates-report.csv`) is **confidential and gitignored**: keep your copy locally; without it `pnpm db:seed` loads `products.example.csv` sample rows only. The PDF lists USD per box of 10 vials; `products.csv` stores the equivalent per-vial unit price used by the system. Existing SKUs are kept in the CSV so reseeding does not create duplicates. The source has shared, missing and conflicting item codes. `prisma/seed/duplicates-report.csv` lists them for review. Rx/controlled-looking items are flagged `restricted` by default. Review these flags in Catalog; the flags are a control, not legal advice.
+The wholesale price list is **confidential and gitignored**; without it `pnpm db:seed` loads `products.example.csv` sample rows. See [HANDOFF.md](HANDOFF.md) for business rules, the file map, UI rules and gotchas.
