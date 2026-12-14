@@ -16,9 +16,9 @@ export default async function Overview({ searchParams }: { searchParams: Promise
   const weekAgo = new Date(Date.now() - 7 * 86400000);
   const [totalsAgg, storeCount, attention, holdCount, holds, queue, overdueCount, overdue, week, late, lowStock] = await Promise.all([
     db.store.aggregate({ _sum: { creditCents: true, outstandingCents: true, shippingCents: true } }),
-    db.store.count(),
+    db.store.count({ where: { isWarehouse: false } }),
     // stores that most need a look: owe the most, then have the least credit
-    db.store.findMany({ orderBy: [{ outstandingCents: "desc" }, { creditCents: "asc" }], take: TOP, include: { statements: { where: { status: "OVERDUE" }, select: { id: true }, take: 1 } } }),
+    db.store.findMany({ where: { isWarehouse: false }, orderBy: [{ outstandingCents: "desc" }, { creditCents: "asc" }], take: TOP, include: { statements: { where: { status: "OVERDUE" }, select: { id: true }, take: 1 } } }),
     db.order.count({ where: { status: "ON_HOLD" } }),
     db.order.findMany({ where: { status: "ON_HOLD" }, orderBy: { submittedAt: "asc" }, take: TOP, select: { id: true, number: true, overageCents: true, store: { select: { name: true, slug: true } }, customer: { select: { name: true } } } }),
     db.order.groupBy({ by: ["status"], where: { status: { in: ["APPROVED", "PACKING"] } }, _count: true }),

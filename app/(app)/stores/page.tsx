@@ -27,6 +27,7 @@ export default async function StoresPage({ searchParams }: { searchParams: Promi
   const attention = str(sp, "attention");
 
   const where: Prisma.StoreWhereInput = {
+    isWarehouse: false,
     ...(q ? { OR: [{ name: { contains: q, mode: "insensitive" } }, { slug: { contains: q, mode: "insensitive" } }, ...(admin ? [{ users: { some: { email: { contains: q, mode: "insensitive" as const } } } }] : [])] } : {}),
     ...(status ? { status: { in: status } } : {}),
     ...(tier ? { tier: { in: tier } } : {}),

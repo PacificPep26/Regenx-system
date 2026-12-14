@@ -10,7 +10,7 @@ const ST = ["ISSUED", "PAID", "OVERDUE"] as const;
 export default async function AllStatements({ searchParams }: { searchParams: Promise<SP> }) {
   await requireRole("ADMIN");
   const sp = await searchParams;
-  const stores = await db.store.findMany({ orderBy: { name: "asc" }, select: { slug: true, name: true } });
+  const stores = await db.store.findMany({ where: { isWarehouse: false }, orderBy: { name: "asc" }, select: { slug: true, name: true } });
   const status = list(sp, "status", ST);
   const store = str(sp, "store");
   const d = dateRange(sp, "from", "to");

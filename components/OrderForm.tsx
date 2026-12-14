@@ -26,7 +26,6 @@ export function OrderForm({
   creditCents,
   showMoney,
   inventoryMode,
-  stockOnly = false,
   draft,
 }: {
   storeId: string;
@@ -39,8 +38,6 @@ export function OrderForm({
   showMoney: boolean;
   /** the store fills customer orders from its own inventory: only stocked products, no goods charge */
   inventoryMode?: boolean;
-  /** choose only from stock the store (or its stock source) holds, even when the goods are paid per order */
-  stockOnly?: boolean;
   draft?: { id: string; items: Line[]; ship: Cust; externalRef: string; notes: string };
 }) {
   const router = useRouter();
@@ -159,7 +156,7 @@ export function OrderForm({
         <button type="button" className="btn-primary mb-3 w-full sm:w-auto" onClick={() => setPicking(true)}>
           <Plus size={16} /> Add products{lines.length ? ` (${lines.length})` : ""}
         </button>
-        {picking && <ProductPicker slug={slug} chosen={catalog} qty={qtyMap} setQty={setQty} net={net} showMoney={showMoney} stockOnly={inventoryMode || stockOnly} onClose={() => setPicking(false)} />}
+        {picking && <ProductPicker slug={slug} chosen={catalog} qty={qtyMap} setQty={setQty} net={net} showMoney={showMoney} stockOnly={inventoryMode} onClose={() => setPicking(false)} />}
         <ul className="divide-y divide-line border border-line">
           {lines.map((l) => {
             const p = byId.get(l.productId);

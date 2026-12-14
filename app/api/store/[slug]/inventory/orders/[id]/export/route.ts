@@ -15,7 +15,7 @@ const esc = (v: unknown) => {
 /** One inventory order as a spreadsheet: product, quantity, unit price, line total, then the totals. GP gets no prices. */
 export async function GET(_req: Request, ctx: { params: Promise<{ slug: string; id: string }> }) {
   const u = await currentUser();
-  if (!u) return NextResponse.json({ error: "forbidden" }, { status: 403 });
+  if (!u || u.itemKind === "pen") return NextResponse.json({ error: "forbidden" }, { status: 403 });
   const { slug, id } = await ctx.params;
   const store = await db.store.findUnique({ where: { slug } });
   if (!store || (isPartner(u) && u.storeId !== store.id)) return NextResponse.json({ error: "not found" }, { status: 404 });

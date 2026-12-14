@@ -23,7 +23,7 @@ export default async function AllCustomers({ searchParams }: { searchParams: Pro
   const [rows, count, stores, tagRows, withOrders, newer, byState, byStore] = await Promise.all([
     db.customer.findMany({ where, orderBy: sortOf(sp, ["name", "createdAt"] as const, "createdAt_desc"), skip, take, include: { store: { select: { name: true, slug: true } } } }),
     db.customer.count({ where }),
-    db.store.findMany({ orderBy: { name: "asc" }, select: { slug: true, name: true } }),
+    db.store.findMany({ where: { isWarehouse: false }, orderBy: { name: "asc" }, select: { slug: true, name: true } }),
     db.customer.findMany({ select: { tags: true } }),
     db.customer.count({ where: { AND: [where, { orders: { some: LIVE } }] } }),
     db.customer.count({ where: { AND: [where, { createdAt: { gte: since } }] } }),

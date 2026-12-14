@@ -1,3 +1,4 @@
+import { notFound } from "next/navigation";
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { requireUser, isPartner } from "@/lib/auth";
@@ -9,6 +10,7 @@ import { NewProduct } from "./NewProduct";
 
 export default async function CatalogPage({ searchParams }: { searchParams: Promise<SP> }) {
   const u = await requireUser();
+  if (u.itemKind === "pen") notFound();
   const sp = await searchParams;
   const admin = u.role === "ADMIN";
   const partner = isPartner(u);

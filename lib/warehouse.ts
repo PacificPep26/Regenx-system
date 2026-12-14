@@ -1,0 +1,143 @@
+import "server-only";
+import { db, type Tx } from "./db";
+import { notify } from "./notify";
+import { audit } from "./audit";
+import { formatUSD } from "./money";
+import { WISE_FEE_CENTS, PRICE_STORE_NAME } from "./constants";
+import { isPen } from "./productKind";
+import { assertStoreStock, storeLevels } from "./storeStock";
+import { lockStore, UserError } from "./orders";
+
+type Actor = { id: string; role: string };
+
+export const warehouseStore = async (tx: Pick<Tx, "store">) => {
+  const w = await tx.store.findFirst({ where: { isWarehouse: true }, select: { id: true, name: true, slug: true } });
+  if (!w) throw new UserError("Warehouse is not set up.");
+  return w;
+};
+
+/** Wholesale unit price the warehouse pays: catalog price less the price store's discount. */
+export async function wholesalePrices(tx: Pick<Tx, "store" | "product">, productIds: string[]) {
+  const ref = await tx.store.findFirst({ where: { name: { contains: PRICE_STORE_NAME, mode: "insensitive" }, isWarehouse: false }, select: { discountBps: true } });
+  const bps = ref?.discountBps ?? 0;
+  const ps = await tx.product.findMany({ where: { id: { in: productIds } }, select: { id: true, basePriceCents: true } });
+  return new Map(ps.map((p) => [p.id, Math.round((p.basePriceCents * (10000 - bps)) / 10000)]));
+}
+
+/** Inventory purchases of partner stores that include pens/kits the warehouse has not counted in yet. */
+export async function incomingForWarehouse() {
+  const orders = await db.inventoryOrder.findMany({
+    where: { status: "RECEIVED", store: { isWarehouse: false } },
+    orderBy: { receivedAt: "desc" },
+    include: { items: { include: { product: { select: { id: true, name: true, strength: true } } } } },
+  });
+  const done = new Set((await db.warehouseReceipt.findMany({ where: { inventoryOrderId: { in: orders.map((o) => o.id) } }, select: { inventoryOrderId: true } })).map((r) => r.inventoryOrderId));
+  return orders
+    .filter((o) => !done.has(o.id))
+    .map((o) => ({ id: o.id, number: o.number, at: o.receivedAt ?? o.createdAt, items: o.items.filter((i) => isPen(i.product.name)) }))
+    .filter((o) => o.items.length);
+}
+
+/** The warehouse counted what arrived: its stock goes up by the counted units; a different count than ordered tells admin. */
+export function receiveAtWarehouse(inventoryOrderId: string, counted: Record<string, number>, actor: Actor) {
+  return db.$transaction(async (tx) => {
+    const w = await warehouseStore(tx);
+    await lockStore(tx, w.id);
+    const o = await tx.inventoryOrder.findUniqueOrThrow({ where: { id: inventoryOrderId }, include: { items: { include: { product: true } }, store: true } });
+    if (await tx.warehouseReceipt.findUnique({ where: { inventoryOrderId } })) throw new UserError("Already received.");
+    const lines = o.items.filter((i) => isPen(i.product.name));
+    if (!lines.length) throw new UserError("Nothing to receive.");
+    const rows = lines.map((i) => ({ ...i, got: Math.trunc(counted[i.productId] ?? 0) }));
+    if (rows.some((r) => r.got < 0)) throw new UserError("Counts cannot be negative.");
+    await tx.storeStockMovement.createMany({
+      data: rows.filter((r) => r.got > 0).map((r) => ({ storeId: w.id, productId: r.productId, type: "RECEIPT" as const, onHandDelta: r.got, memo: `Received #${o.number}`, createdById: actor.id })),
+    });
+    await tx.warehouseReceipt.create({ data: { inventoryOrderId, receivedById: actor.id } });
+    const off = rows.filter((r) => r.got !== r.qty);
+    await notify(tx, {
+      audience: "ADMIN",
+      storeId: w.id,
+      title: off.length ? `Received #${o.number} with a different count` : `Received #${o.number}`,
+      body: off.map((r) => `${r.product.name} ${r.product.strength}: ordered ${r.qty}, counted ${r.got}`).join("\n") || undefined,
+      link: "/warehouse/ashton",
+    });
+    await audit(tx, actor.id, "warehouse.receive", "InventoryOrder", inventoryOrderId, { off: off.length });
+  });
+}
+
+export async function quote(items: { productId: string; qty: number }[]) {
+  const prices = await wholesalePrices(db, items.map((i) => i.productId));
+  const subtotalCents = items.reduce((n, i) => n + (prices.get(i.productId) ?? 0) * i.qty, 0);
+  return { prices, subtotalCents, feeCents: WISE_FEE_CENTS, totalCents: subtotalCents + WISE_FEE_CENTS };
+}
+
+/** The warehouse paid by Wise: units leave its stock at once and admin is told to confirm the money and restock. */
+export function createWarehouseSale(items: { productId: string; qty: number }[], actor: Actor) {
+  return db.$transaction(async (tx) => {
+    const w = await warehouseStore(tx);
+    await lockStore(tx, w.id);
+    const wanted = items.filter((i) => i.qty > 0);
+    if (!wanted.length) throw new UserError("Enter a quantity for at least one product.");
+    const products = await tx.product.findMany({ where: { id: { in: wanted.map((i) => i.productId) }, active: true } });
+    const lines = wanted.map((i) => ({ ...i, product: products.find((p) => p.id === i.productId)! }));
+    if (lines.some((l) => !l.product || !isPen(l.product.name))) throw new UserError("Unknown product.");
+    await assertStoreStock(tx, w.id, lines, (m) => new UserError(m.replace(/ Order inventory first\.$/, "").replace("your inventory", "stock")));
+    const prices = await wholesalePrices(tx, lines.map((l) => l.productId));
+    const subtotalCents = lines.reduce((n, l) => n + (prices.get(l.productId) ?? 0) * l.qty, 0);
+    const sale = await tx.warehouseSale.create({
+      data: {
+        warehouseId: w.id, subtotalCents, feeCents: WISE_FEE_CENTS, totalCents: subtotalCents + WISE_FEE_CENTS, createdById: actor.id,
+        items: { create: lines.map((l) => ({ productId: l.productId, qty: l.qty, unitPriceCents: prices.get(l.productId) ?? 0 })) },
+      },
+    });
+    await tx.storeStockMovement.createMany({
+      data: lines.map((l) => ({ storeId: w.id, productId: l.productId, type: "ADJUST" as const, onHandDelta: -l.qty, memo: `Sale #${sale.number}`, createdById: actor.id })),
+    });
+    const levels = await storeLevels(tx, w.id, lines.map((l) => l.productId));
+    await notify(tx, {
+      audience: "ADMIN",
+      storeId: w.id,
+      title: `Ashton paid ${formatUSD(sale.totalCents)} for ${lines.slice(0, 2).map((l) => `${l.qty}x ${l.product.name} ${l.product.strength}`.trim()).join(", ")}${lines.length > 2 ? ` +${lines.length - 2} more` : ""}`,
+      body: lines.map((l) => `${l.product.name} ${l.product.strength}: ${levels.get(l.productId)?.available ?? 0} left`).join("\n") + "\nConfirm the Wise payment and restock.",
+      link: "/warehouse/ashton",
+    });
+    await audit(tx, actor.id, "warehouse.sale", "WarehouseSale", sale.id, { totalCents: sale.totalCents });
+    return sale.id;
+  });
+}
+
+export function confirmWarehouseSale(id: string, actor: Actor) {
+  return db.$transaction(async (tx) => {
+    const s = await tx.warehouseSale.findUniqueOrThrow({ where: { id } });
+    if (s.status !== "PAID_REPORTED") throw new UserError("Already handled.");
+    await tx.warehouseSale.update({ where: { id }, data: { status: "CONFIRMED", confirmedAt: new Date() } });
+    await audit(tx, actor.id, "warehouse.sale_confirm", "WarehouseSale", id);
+  });
+}
+
+/** Payment never arrived: the units go back into the warehouse stock. */
+export function cancelWarehouseSale(id: string, actor: Actor) {
+  return db.$transaction(async (tx) => {
+    const w = await warehouseStore(tx);
+    await lockStore(tx, w.id);
+    const s = await tx.warehouseSale.findUniqueOrThrow({ where: { id }, include: { items: true } });
+    if (s.status !== "PAID_REPORTED") throw new UserError("Already handled.");
+    await tx.storeStockMovement.createMany({
+      data: s.items.map((i) => ({ storeId: w.id, productId: i.productId, type: "ADJUST" as const, onHandDelta: i.qty, memo: `Sale #${s.number} cancelled`, createdById: actor.id })),
+    });
+    await tx.warehouseSale.update({ where: { id }, data: { status: "CANCELLED", cancelledAt: new Date() } });
+    await audit(tx, actor.id, "warehouse.sale_cancel", "WarehouseSale", id);
+  });
+}
+
+/** The warehouse ships the pen/kit lines of a customer order: its own stock goes down; not enough stock stops the shipment. */
+export async function shipFromWarehouse(tx: Tx, orderId: string, actor: Actor) {
+  const w = await warehouseStore(tx);
+  await lockStore(tx, w.id);
+  const o = await tx.order.findUniqueOrThrow({ where: { id: orderId }, include: { items: { include: { product: true } } } });
+  const lines = o.items.filter((i) => isPen(i.product.name));
+  await assertStoreStock(tx, w.id, lines, (m) => new UserError(m.replace(/ Order inventory first\.$/, "").replace("your inventory", "stock") + " Tell the admin."));
+  await tx.storeStockMovement.createMany({
+    data: lines.map((i) => ({ storeId: w.id, productId: i.productId, type: "SHIP" as const, onHandDelta: -i.qty, orderId, memo: `Order #${o.number}`, createdById: actor.id })),
+  });
+}

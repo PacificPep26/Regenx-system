@@ -1,0 +1,76 @@
+"use client";
+
+import { useEffect, useState, useTransition } from "react";
+import QRCode from "qrcode";
+import { X } from "lucide-react";
+import { reportSale } from "@/app/actions/sell";
+import { WISE_PAY_URL } from "@/lib/constants";
+
+type Item = { id: string; name: string; strength: string; have: number; priceCents: number };
+const usd = (c: number) => `$${(c / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+/** Pick products, pay the wholesale total by Wise, then tell admin. Stock only moves when "I have paid" is pressed. */
+export function SellModal({ items, feeCents }: { items: Item[]; feeCents: number }) {
+  const [open, setOpen] = useState(false);
+  const [q, setQ] = useState<Record<string, number>>({});
+  const [paying, setPaying] = useState(false);
+  const [qr, setQr] = useState<string>();
+  const [msg, setMsg] = useState<{ error?: string; ok?: string }>();
+  const [pending, start] = useTransition();
+  const lines = items.filter((i) => (q[i.id] ?? 0) > 0);
+  const sub = lines.reduce((n, i) => n + i.priceCents * q[i.id], 0);
+  const total = sub + feeCents;
+  useEffect(() => {
+    if (paying && WISE_PAY_URL && !qr) QRCode.toDataURL(WISE_PAY_URL, { margin: 1, width: 240 }).then(setQr);
+  }, [paying, qr]);
+  const close = () => { if (msg?.ok) setQ({}); setOpen(false); setPaying(false); setMsg(undefined); };
+  return (
+    <>
+      <button className="btn-primary" onClick={() => setOpen(true)}>Sell</button>
+      {open && (
+        <div className="fixed inset-0 z-[60] flex items-end justify-center bg-black/40 sm:items-center sm:p-4" onMouseDown={close}>
+          <div role="dialog" aria-modal="true" className="max-h-[92dvh] w-full max-w-md overflow-y-auto bg-white" onMouseDown={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between border-b border-line px-4 py-3">
+              <h2 className="font-bold text-navy">{msg?.ok ? "Sent" : paying ? "Pay by Wise" : "Choose products"}</h2>
+              <button className="btn h-11 w-11 px-0 sm:h-8 sm:w-8" aria-label="Close" onClick={close}><X size={16} /></button>
+            </div>
+            {msg?.ok ? (
+              <p role="status" className="p-4 text-sm font-semibold text-navy">{msg.ok}</p>
+            ) : !paying ? (
+              <div className="space-y-3 p-4 text-sm">
+                <ul className="divide-y divide-line border border-line">
+                  {items.map((i) => (
+                    <li key={i.id} className="flex items-center gap-2 px-3 py-2">
+                      <div className="min-w-0 flex-1">
+                        <div className="truncate font-semibold">{i.name} <span className="font-normal text-gray-600">{i.strength}</span></div>
+                        <div className="text-xs text-gray-500">{i.have} in stock · {usd(i.priceCents)} each</div>
+                      </div>
+                      <input type="number" min={0} max={i.have} inputMode="numeric" placeholder="0" aria-label={`${i.name} ${i.strength} quantity`} className="input h-11 w-20 text-right" value={q[i.id] || ""} onChange={(e) => setQ({ ...q, [i.id]: Math.max(0, Math.min(i.have, Math.trunc(Number(e.target.value)) || 0)) })} />
+                    </li>
+                  ))}
+                  {!items.length && <li className="px-3 py-3 text-gray-500">Nothing in stock.</li>}
+                </ul>
+                <div className="flex items-center justify-between"><span>Total with {usd(feeCents)} Wise fee</span><b className="text-lg text-navy">{lines.length ? usd(total) : "$0.00"}</b></div>
+                <button className="btn-primary min-h-11 w-full justify-center" disabled={!lines.length} onClick={() => setPaying(true)}>Continue to payment</button>
+              </div>
+            ) : (
+              <div className="space-y-3 p-4 text-sm">
+                <div className="border border-line bg-gray-50 p-3 text-center">
+                  <p className="text-xs uppercase tracking-wide text-gray-500">Amount to send</p>
+                  <p className="text-3xl font-bold text-navy">{usd(total)} <span className="text-base font-semibold text-gray-500">USD</span></p>
+                  <p className="text-xs text-gray-500">{usd(sub)} products + {usd(feeCents)} Wise fee. Send the exact amount.</p>
+                </div>
+                {qr && <img src={qr} alt="Wise payment QR code" width={180} height={180} className="mx-auto border border-line" />}
+                <a className="btn min-h-11 w-full justify-center" target="_blank" rel="noreferrer" href={WISE_PAY_URL}>Pay with Wise</a>
+                {msg?.error && <p role="alert" className="border-l-4 border-red bg-red/5 px-3 py-2 text-red">{msg.error}</p>}
+                <p className="text-xs text-gray-600">Press the button below only after you have sent the money.</p>
+                <button className="btn-primary min-h-11 w-full justify-center" disabled={pending} onClick={() => start(async () => setMsg(await reportSale(lines.map((i) => ({ productId: i.id, qty: q[i.id] })))))}>{pending ? "Sending…" : "I have paid"}</button>
+                <button className="btn min-h-11 w-full justify-center" onClick={() => setPaying(false)}>Back</button>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </>
+  );
+}

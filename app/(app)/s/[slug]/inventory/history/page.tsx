@@ -16,7 +16,7 @@ const sign = (n: number) => (n > 0 ? `+${n}` : String(n));
 export default async function InventoryHistory({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<SP> }) {
   const { slug } = await params;
   const sp = await searchParams;
-  const { store, user } = await requireStore(slug);
+  const { store } = await requireStore(slug);
   if (!store.inventoryMode) notFound();
   const q = str(sp, "q");
   const types = list(sp, "type", TYPES);
@@ -26,8 +26,6 @@ export default async function InventoryHistory({ params, searchParams }: { param
     : undefined;
   const where: Prisma.StoreStockMovementWhereInput = {
     storeId: store.id,
-    // sales made by another store from this stock are for admin eyes only
-    ...(user.role === "ADMIN" ? {} : { NOT: { memo: { startsWith: "Used for RegenX" } } }),
     ...(productIds ? { productId: { in: productIds } } : {}),
     ...(types ? { type: { in: types } } : {}),
     ...(range ? { createdAt: range } : {}),

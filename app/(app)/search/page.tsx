@@ -1,3 +1,4 @@
+import { notFound } from "next/navigation";
 import Link from "next/link";
 import { db } from "@/lib/db";
 import { requireUser, isPartner } from "@/lib/auth";
@@ -10,6 +11,7 @@ import { PageHeader } from "@/components/ui";
 /** One box across orders, customers, products (and stores for admin), scoped by role. */
 export default async function SearchPage({ searchParams }: { searchParams: Promise<SP> }) {
   const u = await requireUser();
+  if (u.itemKind === "pen") notFound();
   const sp = await searchParams;
   const q = str(sp, "q");
   const partner = isPartner(u);

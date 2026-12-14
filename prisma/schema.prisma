@@ -76,6 +76,8 @@ model Store {
   inventoryMode        Boolean         @default(false)
   /// when set, customer orders take their units from THIS store's stock (e.g. a partner selling from another store's inventory)
   stockSourceStoreId   String?
+  /// A physical warehouse (Ashton): holds stock, has no owner or money, and is hidden from partners.
+  isWarehouse          Boolean         @default(false)
   nextInventoryNumber  Int             @default(1)
   /// approved partner branding / labeling instructions shown to GP on the packing slip
   labelNotes           String?
@@ -575,4 +577,47 @@ model TopUpRequest {
 
   @@index([storeId, status])
   @@index([status, createdAt])
+}
+
+/// Ashton counted and received the pen/kit lines of a store's inventory purchase.
+model WarehouseReceipt {
+  id               String   @id @default(cuid())
+  inventoryOrderId String   @unique
+  receivedById     String
+  receivedAt       DateTime @default(now())
+  note             String?
+}
+
+enum WarehouseSaleStatus {
+  PAID_REPORTED
+  CONFIRMED
+  CANCELLED
+}
+
+/// The warehouse takes units for itself and pays RegenX by Wise at the wholesale price; admin confirms and restocks.
+model WarehouseSale {
+  id            String              @id @default(cuid())
+  number        Int                 @unique @default(autoincrement())
+  warehouseId   String
+  status        WarehouseSaleStatus @default(PAID_REPORTED)
+  subtotalCents Int
+  feeCents      Int
+  totalCents    Int
+  createdById   String
+  createdAt     DateTime            @default(now())
+  confirmedAt   DateTime?
+  cancelledAt   DateTime?
+
+  items WarehouseSaleItem[]
+
+  @@index([status, createdAt])
+}
+
+model WarehouseSaleItem {
+  id             String        @id @default(cuid())
+  saleId         String
+  sale           WarehouseSale @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  productId      String
+  qty            Int
+  unitPriceCents Int
 }

@@ -4,7 +4,8 @@ import { db } from "@/lib/db";
 import { requireRole } from "@/lib/auth";
 import { kindWhere } from "@/lib/productKind";
 import { storeLevels } from "@/lib/storeStock";
-import { PageHeader, Empty, fmtDate } from "@/components/ui";
+import { PageHeader, Empty, Money, fmtDate } from "@/components/ui";
+import { SaleActions } from "@/components/SaleActions";
 
 /** Admin view of one warehouse: GP ships vials, Ashton ships pens and kits. */
 export default async function Warehouse({ params }: { params: Promise<{ kind: string }> }) {
@@ -19,12 +20,10 @@ export default async function Warehouse({ params }: { params: Promise<{ kind: st
     db.order.count({ where: { status: "PACKING", ...mine } }),
     db.order.count({ where: { status: "SHIPPED", ...mine } }),
     db.product.findMany({ where: { active: true, ...product }, orderBy: [{ name: "asc" }, { strength: "asc" }], select: { id: true, name: true, strength: true } }),
-    db.store.findFirst({ where: { name: { contains: "Pure Peptide", mode: "insensitive" } }, select: { id: true, slug: true } }),
+    db.store.findFirst({ where: pen ? { isWarehouse: true } : { name: { contains: "Pure Peptide", mode: "insensitive" } }, select: { id: true, slug: true } }),
   ]);
   const levels = source ? await storeLevels(db, source.id, products.map((p) => p.id)) : new Map();
-  const sales = pen && source
-    ? await db.storeStockMovement.findMany({ where: { storeId: source.id, memo: { startsWith: "Used for RegenX sale" } }, orderBy: { createdAt: "desc" }, take: 20 })
-    : [];
+  const sales = pen ? await db.warehouseSale.findMany({ where: { status: { not: "CANCELLED" } }, orderBy: { createdAt: "desc" }, take: 20, include: { items: true } }) : [];
   const byId = new Map(products.map((p) => [p.id, p]));
   return (
     <div className="max-w-3xl">
@@ -34,7 +33,7 @@ export default async function Warehouse({ params }: { params: Promise<{ kind: st
           <div key={l as string} className="border border-line border-t-4 border-t-navy p-3 text-center"><div className="text-2xl font-bold">{n}</div><div className="text-xs uppercase text-gray-600">{l}</div></div>
         ))}
       </div>
-      <h2 className="label mb-2">{pen ? "Pens and kits in stock (Pure Peptide stock)" : "Vials in stock (Pure Peptide stock)"}</h2>
+      <h2 className="label mb-2">{pen ? "Pens and kits in the Ashton warehouse" : "Vials in stock (Pure Peptide stock)"}</h2>
       <ul className="mb-4 divide-y divide-line border border-line">
         {products.map((p) => (
           <li key={p.id} className="flex justify-between px-3 py-1.5 text-sm"><span>{p.name} <span className="text-gray-600">{p.strength}</span></span><b>{levels.get(p.id)?.available ?? 0}</b></li>
@@ -42,11 +41,15 @@ export default async function Warehouse({ params }: { params: Promise<{ kind: st
       </ul>
       {pen && (
         <>
-          <h2 className="label mb-2">Ashton sales</h2>
+          <h2 className="label mb-2">Ashton sales paid by Wise</h2>
           {!sales.length ? <Empty>No sales yet.</Empty> : (
             <ul className="divide-y divide-line border border-line">
               {sales.map((m) => (
-                <li key={m.id} className="flex justify-between px-3 py-1.5 text-sm"><span><b>{-m.onHandDelta}x</b> {byId.get(m.productId)?.name} {byId.get(m.productId)?.strength}</span><span className="text-xs text-gray-600">{fmtDate(m.createdAt)}</span></li>
+                <li key={m.id} className="space-y-1 px-3 py-2 text-sm">
+                  <div className="flex items-center justify-between gap-2"><b>Sale #{m.number} · <Money cents={m.totalCents} /></b><span className="text-xs text-gray-600">{fmtDate(m.createdAt)}</span></div>
+                  <div className="text-xs text-gray-700">{m.items.map((i) => `${i.qty}x ${byId.get(i.productId)?.name ?? ""} ${byId.get(i.productId)?.strength ?? ""}`.trim()).join(", ")}</div>
+                  {m.status === "PAID_REPORTED" ? <SaleActions id={m.id} /> : <span className="text-xs font-semibold text-ok">Money received</span>}
+                </li>
               ))}
             </ul>
           )}

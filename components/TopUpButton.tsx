@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { Copy, MessageCircle, Plus, X } from "lucide-react";
 import { requestStoreTopUp } from "@/app/actions/topups";
 import QRCode from "qrcode";
-import { SUPPORT_WHATSAPP, TOPUP_USDT_ADDRESS, WISE_DETAILS, WISE_PAY_URL, CRYPTO_FEE_BPS, WISE_FEE_CENTS } from "@/lib/constants";
+import { SUPPORT_WHATSAPP, TOPUP_USDT_ADDRESS, WISE_DETAILS, WISE_PAY_URL, CRYPTO_FEE_BPS, WISE_FEE_CENTS, CRYPTO_ENABLED } from "@/lib/constants";
 
 /** Partner: ask the admin to add funds, then pay in USDT. `suggested` (cents) is what restores the weekly minimum balance. */
 export function TopUpButton({ storeId, storeName = "", suggested, pending: waiting, request, className = "" }: { storeId: string; storeName?: string; suggested: number; pending: boolean; request?: { id: string; amountCents: number } | null; className?: string }) {
@@ -16,9 +16,9 @@ export function TopUpButton({ storeId, storeName = "", suggested, pending: waiti
   const [note, setNote] = useState("");
   const [sent, setSent] = useState<string>();
   const [copied, setCopied] = useState(false);
-  const [method, setMethod] = useState<"crypto" | "wise">("crypto");
+  const [method, setMethod] = useState<"crypto" | "wise">(CRYPTO_ENABLED ? "crypto" : "wise");
   const hasWise = WISE_DETAILS.length > 0 || !!WISE_PAY_URL;
-  const wise = method === "wise" && hasWise;
+  const wise = (method === "wise" || !CRYPTO_ENABLED) && hasWise;
   const [msg, setMsg] = useState<{ error?: string; ok?: string }>();
   const send = () =>
     start(async () => {
@@ -64,7 +64,7 @@ export function TopUpButton({ storeId, storeName = "", suggested, pending: waiti
           setSent(undefined);
           setDone(false);
           setCopied(false);
-          setMethod("crypto");
+          setMethod(CRYPTO_ENABLED ? "crypto" : "wise");
           setAmount(suggested > 0 ? String(Math.ceil(suggested / 100)) : ""); // whole dollars, easier to send by crypto
           setOpen(true);
         }}
@@ -84,7 +84,7 @@ export function TopUpButton({ storeId, storeName = "", suggested, pending: waiti
               </div>
             ) : paying ? (
               <div className="space-y-3 p-4 text-sm">
-                {hasWise && (
+                {hasWise && CRYPTO_ENABLED && (
                   <div className="grid grid-cols-2 border border-line text-center font-semibold">
                     {(["crypto", "wise"] as const).map((m) => (
                       <button key={m} className={`min-h-11 ${method === m ? "bg-navy text-white" : "bg-white text-navy"}`} onClick={() => { setMethod(m); setCopied(false); }}>{m === "crypto" ? "Crypto (USDT)" : "Wise"}</button>

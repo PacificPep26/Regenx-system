@@ -1,30 +1,33 @@
 import Link from "next/link";
 import { ChevronLeft } from "lucide-react";
 import { notFound } from "next/navigation";
-import { requireRole } from "@/lib/auth";
+import { requireOps } from "@/lib/auth";
 import { loadOrder, OrderDetail } from "@/components/OrderDetail";
 import { OrderActions } from "@/components/OrderActions";
 import { PrintButton } from "@/components/PrintButton";
 import { stockLevels, emptyLevel } from "@/lib/stock";
 import { storeLevels, storeReserved } from "@/lib/storeStock";
 import { db } from "@/lib/db";
+import { warehouseStore } from "@/lib/warehouse";
 import { isPen } from "@/lib/productKind";
+import { scopeKind } from "@/lib/scope";
 
 export default async function FulfillmentOrder({ params }: { params: Promise<{ id: string }> }) {
-  const u = await requireRole("ADMIN", "FULFILLMENT");
+  const u = await requireOps("ADMIN", "FULFILLMENT");
   const { id } = await params;
   const o = await loadOrder(id);
   if (!o || o.status === "DRAFT" || o.status === "ON_HOLD") notFound();
-  if (u.itemKind === "pen") {
-    o.items = o.items.filter((i) => isPen(i.product.name));
+  if (scopeKind(u)) {
+    o.items = o.items.filter((i) => isPen(i.product.name) === (scopeKind(u) === "pen"));
     if (!o.items.length) notFound();
   }
   const lv = await stockLevels(o.items.map((i) => i.productId));
   // inventory mode: the units come from this store's own stock at GP, so that is the stock GP has to check
   // (an order approved before the store switched to inventory mode has no reservation there and ships from the old stock)
-  const ownsStock = o.store.inventoryMode || !!o.store.stockSourceStoreId;
+  const ownsStock = o.store.inventoryMode;
   const fromStoreStock = ownsStock && (await storeReserved(db, o.id)).size > 0;
-  const inv = fromStoreStock || (ownsStock && o.status === "SHIPPED") ? await storeLevels(db, o.store.stockSourceStoreId ?? o.storeId, o.items.map((i) => i.productId)) : null;
+  const pen = u.itemKind === "pen"; // the pen warehouse checks its own stock
+  const inv = pen ? await storeLevels(db, (await warehouseStore(db)).id, o.items.map((i) => i.productId)) : fromStoreStock || (ownsStock && o.status === "SHIPPED") ? await storeLevels(db, o.storeId, o.items.map((i) => i.productId)) : null;
   const open = o.status !== "SHIPPED" && o.status !== "DELIVERED" && o.status !== "CANCELLED";
   const invBlocked = !!inv && open && o.items.some((i) => (inv.get(i.productId)?.onHand ?? 0) < i.qty);
   const check = o.items.map((i) => ({ i, l: lv.get(i.productId) ?? emptyLevel })).filter(({ i }) => i.product.trackStock);
@@ -54,12 +57,13 @@ export default async function FulfillmentOrder({ params }: { params: Promise<{ i
       )}
       {open && (inv || check.length > 0) && (
         <p className={`mb-3 border-l-4 px-3 py-2 text-sm print:hidden ${(inv ? invBlocked : blocked) ? "border-red bg-red/5 text-red" : "border-ok bg-soft text-navy"}`}>
-          {inv ? `${o.store.name} stock at GP` : "Legacy GP stock"} · {(inv ? invBlocked : blocked) ? "Stock shortage" : "Stock available"}
+          {pen ? "Your stock" : inv ? `${o.store.name} stock at GP` : "Legacy GP stock"} · {(inv ? invBlocked : blocked) ? "Stock shortage" : "Stock available"}
         </p>
       )}
       <OrderDetail
         o={o}
         operations
+        hideOrigin={pen}
         stockCheck={open ? new Map(inv ? o.items.map((i) => [i.productId, inv.get(i.productId)?.onHand ?? 0]) : check.map(({ i, l }) => [i.productId, l.onHand])) : undefined}
         showMoney={u.role === "ADMIN"}
         gpFee={u.role === "FULFILLMENT"}

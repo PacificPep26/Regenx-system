@@ -15,7 +15,7 @@ export async function runWeeklyStatements(now = new Date()) {
   // retention: notifications are ephemeral; keep 90 days so the table (and its unread counts) stay small
   const pruned = await db.notification.deleteMany({ where: { createdAt: { lt: new Date(now.getTime() - 90 * 86400000) } } });
 
-  const stores = await db.store.findMany({ where: { status: "ACTIVE" } });
+  const stores = await db.store.findMany({ where: { status: "ACTIVE", isWarehouse: false } });
   const created: string[] = [];
   for (const store of stores) {
     const exists = await db.statement.findUnique({ where: { storeId_periodStart: { storeId: store.id, periodStart } } });

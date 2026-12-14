@@ -13,7 +13,7 @@ const esc = (v: unknown) => {
 /** CSV of the store's own stock (scoped to the signed-in partner's store, or any store for admin/GP). */
 export async function GET(_req: Request, ctx: { params: Promise<{ slug: string }> }) {
   const u = await currentUser();
-  if (!u) return NextResponse.json({ error: "forbidden" }, { status: 403 });
+  if (!u || u.itemKind === "pen") return NextResponse.json({ error: "forbidden" }, { status: 403 });
   const store = await db.store.findUnique({ where: { slug: (await ctx.params).slug } });
   if (!store || (isPartner(u) && u.storeId !== store.id)) return NextResponse.json({ error: "not found" }, { status: 404 });
   const rows = await db.storeStock.findMany({

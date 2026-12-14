@@ -1,0 +1,60 @@
+import { describe, it, expect, beforeAll, afterAll } from "vitest";
+
+const url = process.env.TEST_DATABASE_URL;
+const run = url ? describe : describe.skip;
+
+// The Ashton warehouse keeps its own hidden pen stock: counted in on receipt, taken out when it sells (paid by Wise)
+// or ships a customer order. A partner store's own numbers never move because of it.
+run("pen warehouse (db)", async () => {
+  process.env.DATABASE_URL = url;
+  const { db } = await import("@/lib/db");
+  const w = await import("@/lib/warehouse");
+  const inv = await import("@/lib/inventory");
+  const admin = { id: "admin-user", role: "ADMIN" };
+  const ash = { id: "ash-user", role: "FULFILLMENT" };
+  const owner = { id: "owner-user", role: "PARTNER_OWNER" };
+  let storeId = "", whId = "", pen = "", vial = "";
+  const have = async (store: string, product: string) => (await db.storeStock.findUnique({ where: { storeId_productId: { storeId: store, productId: product } } }))?.onHand ?? 0;
+
+  beforeAll(async () => {
+    await db.$executeRawUnsafe(`TRUNCATE "WarehouseSaleItem","WarehouseSale","WarehouseReceipt","TopUpRequest","StoreStockMovement","StoreStock","InventoryOrderItem","InventoryOrder","StockMovement","Notification","AuditLog","Statement","LedgerEntry","Payment","OrderItem","Order","Customer","User","Store","Product" CASCADE`);
+    pen = (await db.product.create({ data: { sku: "W-PEN", name: "Test Pen", strength: "10mg", basePriceCents: 10_000 } })).id;
+    vial = (await db.product.create({ data: { sku: "W-VIAL", name: "Test", strength: "10mg", basePriceCents: 5_000 } })).id;
+    storeId = (await db.store.create({ data: { name: "Pure Peptide", slug: "pure-peptide", tier: "STARTER", requiredBalanceCents: 1_000_000, discountBps: 1000, status: "ACTIVE", allowedRegions: ["US"], inventoryMode: true } })).id;
+    whId = (await db.store.create({ data: { name: "Ashton", slug: "ashton", tier: "STARTER", requiredBalanceCents: 0, discountBps: 0, status: "PENDING", allowedRegions: ["US"], inventoryMode: true, isWarehouse: true } })).id;
+    await db.ledgerEntry.create({ data: { storeId, bucket: "CREDIT", type: "DEPOSIT", amountCents: 1_000_000 } });
+    await db.inventoryOrder.create({ data: { storeId, number: 0, status: "RECEIVED", submittedAt: new Date() } });
+  });
+  afterAll(() => db.$disconnect());
+
+  it("receiving counts the pens in, tells admin about a different count, and works only once", async () => {
+    const id = await inv.createInventoryDraft(storeId, admin.id, { items: [{ productId: pen, qty: 10 }, { productId: vial, qty: 10 }] });
+    await inv.submitInventoryOrder(id, owner);
+    const incoming = await w.incomingForWarehouse();
+    expect(incoming).toHaveLength(1);
+    expect(incoming[0].items.map((i) => i.productId)).toEqual([pen]); // vials are not the warehouse's
+    await w.receiveAtWarehouse(id, { [pen]: 8 }, ash);
+    expect(await have(whId, pen)).toBe(8);
+    expect(await have(whId, vial)).toBe(0);
+    expect(await have(storeId, pen)).toBe(10); // the store's own stock is untouched
+    expect(await db.notification.count({ where: { audience: "ADMIN", title: { contains: "different count" } } })).toBe(1);
+    await expect(w.receiveAtWarehouse(id, { [pen]: 8 }, ash)).rejects.toThrow(/Already received/);
+    expect(await w.incomingForWarehouse()).toHaveLength(0);
+  });
+
+  it("a sale takes the units out of the warehouse only, at the wholesale price plus the Wise fee, and tells admin once", async () => {
+    const before = await have(storeId, pen);
+    const id = await w.createWarehouseSale([{ productId: pen, qty: 3 }], ash);
+    const sale = await db.warehouseSale.findUniqueOrThrow({ where: { id } });
+    expect(sale.subtotalCents).toBe(3 * 9_000); // $100 less the 10% store discount
+    expect(sale.totalCents).toBe(3 * 9_000 + sale.feeCents);
+    expect(await have(whId, pen)).toBe(5);
+    expect(await have(storeId, pen)).toBe(before);
+    expect(await db.notification.count({ where: { audience: "ADMIN", title: { contains: "Ashton paid" } } })).toBe(1);
+    await expect(w.createWarehouseSale([{ productId: pen, qty: 6 }], ash)).rejects.toThrow(/Not enough/);
+    await expect(w.createWarehouseSale([{ productId: vial, qty: 1 }], ash)).rejects.toThrow(/Unknown product/);
+    await w.cancelWarehouseSale(id, admin);
+    expect(await have(whId, pen)).toBe(8);
+    await expect(w.cancelWarehouseSale(id, admin)).rejects.toThrow(/Already handled/);
+  });
+});

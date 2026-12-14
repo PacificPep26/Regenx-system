@@ -7,7 +7,7 @@ import { audit } from "./audit";
 import { notify } from "./notify";
 import { formatUSD } from "./money";
 import { reserveOrder, releaseOrder, shipFromStock, StockError } from "./stock";
-import { assertStoreStock, notifySourceSale, reserveStoreStock, releaseStoreStock, shipStoreStock, sourceMemo, storeReserved } from "./storeStock";
+import { assertStoreStock, reserveStoreStock, releaseStoreStock, shipStoreStock, storeReserved } from "./storeStock";
 
 export class UserError extends Error {}
 
@@ -51,11 +51,7 @@ export function submitOrder(orderId: string, actor: Actor) {
     // inventory mode: the goods were already paid when the store added them to its inventory, so a customer order takes
     // units from that stock and charges nothing for the goods (shipping is billed separately when GP ships)
     const inv = store.inventoryMode;
-    // units come from a store stock when the store runs on inventory, or sells from another store's stock
-    const src = store.stockSourceStoreId ?? store.id;
-    const fromStock = inv || !!store.stockSourceStoreId;
-    if (src !== store.id) await lockStore(tx, src); // the source never locks the seller, so no lock cycle
-    if (fromStock) await assertStoreStock(tx, src, order.items, (m) => new UserError(m));
+    if (inv) await assertStoreStock(tx, store.id, order.items, (m) => new UserError(m));
     const { creditAppliedCents, overageCents } = inv ? { creditAppliedCents: 0, overageCents: 0 } : splitCharge(bal.CREDIT, totalCents);
     // Program rule: with an unsettled statement RegenX may limit *additional* fulfillment (beyond the prepaid credit);
     // orders fully covered by credit still go through.
@@ -87,10 +83,8 @@ export function submitOrder(orderId: string, actor: Actor) {
       },
     });
     if (status === "APPROVED") {
-      if (fromStock) {
-        await reserveStoreStock(tx, src, orderId, order.items, actor.id, (m) => new UserError(m), src !== store.id ? sourceMemo(order.number) : undefined);
-        if (src !== store.id) await notifySourceSale(tx, store, src, order.number, order.items);
-      } else await reserveOrder(tx, orderId, actor.id);
+      if (inv) await reserveStoreStock(tx, store.id, orderId, order.items, actor.id, (m) => new UserError(m));
+      else await reserveOrder(tx, orderId, actor.id);
     }
     const link = `/s/${store.slug}/orders/${orderId}`;
     if (status === "ON_HOLD") {
@@ -110,12 +104,9 @@ export function approveHold(orderId: string, actor: Actor) {
     const o = await tx.order.findUniqueOrThrow({ where: { id: orderId }, include: { store: true } });
     if (o.status !== "ON_HOLD") throw new UserError("Order is not on hold.");
     await tx.order.update({ where: { id: orderId }, data: { status: "APPROVED", approvedAt: new Date() } });
-    const src = o.store.stockSourceStoreId ?? o.storeId;
-    if (o.store.inventoryMode || o.store.stockSourceStoreId) {
-      if (src !== o.storeId) await lockStore(tx, src);
+    if (o.store.inventoryMode) {
       const items = await tx.orderItem.findMany({ where: { orderId }, include: { product: true } });
-      await reserveStoreStock(tx, src, orderId, items, actor.id, (m) => new UserError(m), src !== o.storeId ? sourceMemo(o.number) : undefined);
-      if (src !== o.storeId) await notifySourceSale(tx, o.store, src, o.number, items);
+      await reserveStoreStock(tx, o.storeId, orderId, items, actor.id, (m) => new UserError(m));
     } else await reserveOrder(tx, orderId, actor.id);
     await notify(tx, { audience: "STORE", storeId: o.storeId, title: `Order #${o.number} approved (overage billed next statement)`, link: `/s/${o.store.slug}/orders/${orderId}` });
     await notify(tx, { audience: "FULFILLMENT", storeId: o.storeId, title: `New customer order ${o.store.name} #${o.number}`, link: `/fulfillment/${orderId}` });
@@ -138,9 +129,7 @@ export function cancelOrder(orderId: string, actor: Actor, reason?: string) {
         await tx.ledgerEntry.create({ data: { storeId: o.storeId, ...e, orderId, createdById: actor.id, memo: `Cancel #${o.number}` } });
     await tx.order.update({ where: { id: orderId }, data: { status: "CANCELLED", cancelledAt: new Date(), notes: reason ? `${o.notes ?? ""}\nCancelled: ${reason}`.trim() : o.notes } });
     await releaseOrder(tx, orderId, actor.id);
-    const src = o.store.stockSourceStoreId ?? o.storeId;
-    if (src !== o.storeId) await lockStore(tx, src);
-    await releaseStoreStock(tx, src, orderId, actor.id, src !== o.storeId ? sourceMemo(o.number) : undefined);
+    await releaseStoreStock(tx, o.storeId, orderId, actor.id);
     const link = `/s/${o.store.slug}/orders/${orderId}`;
     if (o.status !== "DRAFT") {
       await notify(tx, { audience: actor.role === "ADMIN" ? "STORE" : "ADMIN", storeId: o.storeId, title: `Order #${o.number} cancelled`, body: reason, link });
@@ -160,18 +149,17 @@ export function startPacking(orderId: string, actor: Actor) {
   });
 }
 
-export function markShipped(orderId: string, actor: Actor, s: { carrier: string; trackingNo: string; shippingFeeCents: number }) {
+export function markShipped(orderId: string, actor: Actor, s: { carrier: string; trackingNo: string; shippingFeeCents: number }, inTx?: (tx: Tx) => Promise<void>) {
   return db.$transaction(async (tx) => {
     const o = await tx.order.findUniqueOrThrow({ where: { id: orderId }, include: { store: true } });
     if (o.status !== "PACKING" && o.status !== "APPROVED") throw new UserError("Order is not ready to ship.");
     if (s.shippingFeeCents < 0) throw new UserError("Shipping fee cannot be negative.");
+    await inTx?.(tx); // e.g. the pen warehouse takes its own stock out
     try {
       // an order reserved from the store's own stock ships from it; anything else uses the GP warehouse stock as before
       if ((await storeReserved(tx, orderId)).size) {
-        const src = o.store.stockSourceStoreId ?? o.storeId;
         await lockStore(tx, o.storeId);
-        if (src !== o.storeId) await lockStore(tx, src);
-        await shipStoreStock(tx, src, orderId, actor.id, src !== o.storeId ? sourceMemo(o.number) : undefined);
+        await shipStoreStock(tx, o.storeId, orderId, actor.id);
       } else await shipFromStock(tx, orderId, actor.id);
     } catch (e) {
       if (e instanceof StockError) throw new UserError(e.message);

@@ -6,9 +6,11 @@ import bcrypt from "bcryptjs";
 import { randomBytes } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
-import { requireRole } from "@/lib/auth";
+import { requireRole, requireOps } from "@/lib/auth";
 import { toCents } from "@/lib/money";
 import { startPacking, markShipped, markDelivered, recordPayment, adjust, setShippingFee, UserError } from "@/lib/orders";
+import { shipFromWarehouse } from "@/lib/warehouse";
+import { penWhere } from "@/lib/productKind";
 import { audit } from "@/lib/audit";
 import { runWeeklyStatements } from "@/lib/statements";
 
@@ -38,18 +40,25 @@ async function run(fn: () => Promise<unknown>, ok: string, paths: string[] = [])
 
 /* ---------- Fulfillment (GP) ---------- */
 
+/** A pen warehouse login may only act on orders that contain a pen or kit. */
+async function penScope(u: { itemKind: string | null }, orderId: string) {
+  if (u.itemKind === "pen" && !(await db.order.count({ where: { id: orderId, items: { some: { product: penWhere } } } }))) throw new UserError("Not allowed.");
+}
+
 export async function packOrder(orderId: string) {
-  const u = await requireRole("ADMIN", "FULFILLMENT");
+  const u = await requireOps("ADMIN", "FULFILLMENT");
+  await penScope(u, orderId);
   return run(() => startPacking(orderId, u), "Marked packed. Enter the tracking number to ship.");
 }
 
 export async function shipOrder(_: OpsState, form: FormData) {
-  const u = await requireRole("ADMIN", "FULFILLMENT");
+  const u = await requireOps("ADMIN", "FULFILLMENT");
   return run(async () => {
     const p = z
       .object({ orderId: z.string(), carrier: z.string().trim().min(2).max(40), trackingNo: z.string().trim().min(4).max(60), fee: money })
       .parse(Object.fromEntries(form));
-    await markShipped(p.orderId, u, { carrier: p.carrier, trackingNo: p.trackingNo, shippingFeeCents: p.fee });
+    await penScope(u, p.orderId);
+    await markShipped(p.orderId, u, { carrier: p.carrier, trackingNo: p.trackingNo, shippingFeeCents: p.fee }, u.itemKind === "pen" ? (tx) => shipFromWarehouse(tx, p.orderId, u) : undefined);
   }, "Marked shipped.");
 }
 
@@ -62,7 +71,8 @@ export async function fixShippingFee(_: OpsState, form: FormData) {
 }
 
 export async function deliverOrder(orderId: string) {
-  const u = await requireRole("ADMIN", "FULFILLMENT");
+  const u = await requireOps("ADMIN", "FULFILLMENT");
+  await penScope(u, orderId);
   return run(() => markDelivered(orderId, u), "Marked delivered.");
 }
 

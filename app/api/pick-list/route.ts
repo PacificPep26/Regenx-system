@@ -13,7 +13,7 @@ const esc = (v: unknown) => {
 /** Complete pick list (every SKU needed by open orders) for the warehouse; the dashboard only shows the top rows. */
 export async function GET(req: Request) {
   const u = await currentUser();
-  if (!u || (u.role !== "ADMIN" && u.role !== "FULFILLMENT")) return NextResponse.json({ error: "forbidden" }, { status: 403 });
+  if (!u || u.itemKind === "pen" || (u.role !== "ADMIN" && u.role !== "FULFILLMENT")) return NextResponse.json({ error: "forbidden" }, { status: 403 });
   const store = new URL(req.url).searchParams.get("store")?.trim();
   const orderWhere = {
     status: { in: ["APPROVED", "PACKING"] as ("APPROVED" | "PACKING")[] },

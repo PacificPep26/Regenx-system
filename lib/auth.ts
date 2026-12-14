@@ -23,7 +23,15 @@ export async function requireUser() {
   return u;
 }
 
+/** Role gate. The pen warehouse login (itemKind "pen") is shut out of everything that does not call requireOps. */
 export async function requireRole(...roles: Role[]) {
+  const u = await requireUser();
+  if (!roles.includes(u.role) || u.itemKind === "pen") notFound();
+  return u;
+}
+
+/** Like requireRole, but lets the pen warehouse through: only for pages and actions it really uses. */
+export async function requireOps(...roles: Role[]) {
   const u = await requireUser();
   if (!roles.includes(u.role)) notFound();
   return u;
@@ -36,7 +44,7 @@ export const isPartner = (u: CurrentUser) => u.role === "PARTNER_OWNER" || u.rol
 export async function requireStore(slug: string) {
   const user = await requireUser();
   const store = await db.store.findUnique({ where: { slug } });
-  if (!store) notFound();
+  if (!store || user.itemKind === "pen") notFound();
   if (isPartner(user) && user.storeId !== store.id) notFound();
   const isOps = user.role === "FULFILLMENT";
   const staffHidden = user.role === "PARTNER_STAFF" && store.hideAmountsFromStaff;
@@ -50,7 +58,7 @@ export async function requireStore(slug: string) {
  * `ops: true` lets GP through (chat, saved views); everything else is partner/admin only. */
 export async function requireStoreById(storeId: string, opts: { ops?: boolean } = {}) {
   const user = await requireUser();
-  if (user.role === "FULFILLMENT" && !opts.ops) throw new Error("Forbidden");
+  if ((user.role === "FULFILLMENT" && !opts.ops) || user.itemKind === "pen") throw new Error("Forbidden");
   if (isPartner(user) && user.storeId !== storeId) throw new Error("Forbidden");
   const store = await db.store.findUniqueOrThrow({ where: { id: storeId } });
   return { user, store, isAdmin: user.role === "ADMIN" };

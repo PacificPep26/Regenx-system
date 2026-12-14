@@ -17,7 +17,7 @@ export type NavStore = { id: string; slug: string; name: string; health: "green"
 const DOT = { green: "bg-ok", yellow: "bg-warn", red: "bg-red", grey: "bg-gray-300" };
 type Item = [href: string, label: string, icon: LucideIcon];
 
-export function Nav({ role, userName, stores, totalStores = stores.length, unread, legacyStock = false }: { role: Role; userName: string; stores: NavStore[]; totalStores?: number; unread: Unread; legacyStock?: boolean }) {
+export function Nav({ role, kind = null, userName, stores, totalStores = stores.length, unread, legacyStock = false }: { role: Role; kind?: string | null; userName: string; stores: NavStore[]; totalStores?: number; unread: Unread; legacyStock?: boolean }) {
   const [open, setOpen] = useState(false);
   const drawer = useRef<HTMLElement>(null);
   const path = usePathname();
@@ -74,14 +74,19 @@ export function Nav({ role, userName, stores, totalStores = stores.length, unrea
   }, [path]);
 
   // frequent items stay on top; rarely-needed admin pages are grouped under "Manage" at the bottom
+  const penWarehouse = role === "FULFILLMENT" && kind === "pen"; // Ashton: its own stock, incoming goods and orders, nothing else
   const primary: Item[] =
-    role === "ADMIN"
+    penWarehouse
+      ? [["/inventory", "Stock", Boxes], ["/receiving", "Incoming goods", Package], ["/fulfillment", "Orders", Truck]]
+      : role === "ADMIN"
       ? [["/overview", "Home", LayoutDashboard], ["/fulfillment", "Orders to ship", Truck], ["/reports", "Reports", BarChart3]]
       : role === "FULFILLMENT"
         ? [["/gp", "Home", Gauge], ["/fulfillment", "Orders to ship", Truck], ["/inventory", "Inventory", Boxes], ["/earnings", "Earnings", Wallet]]
         : [["/catalog", "Price list", Package]];
   const manage: Item[] =
-    role === "ADMIN"
+    penWarehouse
+      ? []
+      : role === "ADMIN"
       ? [["/stores", "Stores", Store], ["/customers", "Customers", Contact], ...(legacyStock ? ([["/stock", "GP stock", Boxes]] as Item[]) : []), ["/inventory", "Store inventory", Boxes], ["/statements", "Statements", FileText], ["/catalog", "Catalog", Package], ["/topups", "Top-up requests", Wallet], ["/payouts", "GP payouts", Wallet], ["/users", "Users", ShieldCheck], ["/search", "Search", Search]]
       : role === "FULFILLMENT"
         ? [...(legacyStock ? ([["/stock", "GP stock", Boxes]] as Item[]) : []), ["/stores", "Stores", Store], ["/customers", "Customers", Contact], ["/catalog", "Catalog", Package], ["/search", "Search", Search]]
@@ -121,7 +126,7 @@ export function Nav({ role, userName, stores, totalStores = stores.length, unrea
   ] : isPartner ? [] : [
     [role === "ADMIN" ? "/overview" : "/gp", "Home", LayoutDashboard],
     ["/fulfillment", "Orders", Truck],
-    ["/inventory", "Inventory", Boxes],
+    ["/inventory", penWarehouse ? "Stock" : "Inventory", Boxes],
   ];
   const mobileMoreActive = !shortcuts.some(([href]) => within(href));
   const desktopOnly = "lg:hidden";

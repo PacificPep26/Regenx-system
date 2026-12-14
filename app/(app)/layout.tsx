@@ -23,8 +23,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     const hot = [...fresh.keys()].sort((a, b) => score(b) - score(a)).slice(0, SIDEBAR_STORES);
     const [hotStores, rest, count] = await Promise.all([
       hot.length ? db.store.findMany({ where: { id: { in: hot } } }) : Promise.resolve([]),
-      SIDEBAR_STORES - hot.length > 0 ? db.store.findMany({ where: { id: { notIn: hot } }, orderBy: { name: "asc" }, take: SIDEBAR_STORES - hot.length }) : Promise.resolve([]),
-      db.store.count(),
+      SIDEBAR_STORES - hot.length > 0 ? db.store.findMany({ where: { id: { notIn: hot }, isWarehouse: false }, orderBy: { name: "asc" }, take: SIDEBAR_STORES - hot.length }) : Promise.resolve([]),
+      db.store.count({ where: { isWarehouse: false } }),
     ]);
     list = [...hotStores.sort((a, b) => score(b.id) - score(a.id)), ...rest];
     total = count;
@@ -44,7 +44,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   }));
   return (
     <div className="app-shell min-h-dvh lg:flex">
-      <Nav role={user.role} userName={user.name} stores={stores} totalStores={total} unread={unread} legacyStock={user.role !== "PARTNER_OWNER" && user.role !== "PARTNER_STAFF" ? await hasLegacyStores() : false} />
+      <Nav role={user.role} kind={user.itemKind ?? null} userName={user.name} stores={user.itemKind === "pen" ? [] : stores} totalStores={user.itemKind === "pen" ? 0 : total} unread={unread} legacyStock={user.role !== "PARTNER_OWNER" && user.role !== "PARTNER_STAFF" ? await hasLegacyStores() : false} />
       <main className="app-main min-w-0 flex-1 px-4 py-4 md:px-8 md:py-6">{children}</main>
     </div>
   );
