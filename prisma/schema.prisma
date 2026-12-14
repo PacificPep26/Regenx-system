@@ -216,6 +216,7 @@ model Order {
   items    OrderItem[]
   ledger   LedgerEntry[]
   messages Message[]
+  parts    OrderPart[]
 
   @@unique([storeId, number])
   @@index([status])
@@ -622,4 +623,20 @@ model WarehouseSaleItem {
   productId      String
   qty            Int
   unitPriceCents Int
+}
+
+/// An order with both pens/kits and vials ships in two parcels: each kind is packed, tracked and shipped on its own.
+model OrderPart {
+  id               String      @id @default(cuid())
+  orderId          String
+  order            Order       @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  kind             String // "pen" or "vial"
+  status           OrderStatus @default(APPROVED)
+  carrier          String?
+  trackingNo       String?
+  shippingFeeCents Int?
+  packedAt         DateTime?
+  shippedAt        DateTime?
+
+  @@unique([orderId, kind])
 }

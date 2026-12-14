@@ -7,6 +7,7 @@ import { audit } from "./audit";
 import { notify } from "./notify";
 import { formatUSD } from "./money";
 import { reserveOrder, releaseOrder, shipFromStock, StockError } from "./stock";
+import { ensureParts, partProductIds, type PartKind } from "./parts";
 import { assertStoreStock, reserveStoreStock, releaseStoreStock, shipStoreStock, storeReserved } from "./storeStock";
 
 export class UserError extends Error {}
@@ -85,6 +86,7 @@ export function submitOrder(orderId: string, actor: Actor) {
     if (status === "APPROVED") {
       if (inv) await reserveStoreStock(tx, store.id, orderId, order.items, actor.id, (m) => new UserError(m));
       else await reserveOrder(tx, orderId, actor.id);
+      await ensureParts(tx, orderId);
     }
     const link = `/s/${store.slug}/orders/${orderId}`;
     if (status === "ON_HOLD") {
@@ -108,6 +110,7 @@ export function approveHold(orderId: string, actor: Actor) {
       const items = await tx.orderItem.findMany({ where: { orderId }, include: { product: true } });
       await reserveStoreStock(tx, o.storeId, orderId, items, actor.id, (m) => new UserError(m));
     } else await reserveOrder(tx, orderId, actor.id);
+    await ensureParts(tx, orderId);
     await notify(tx, { audience: "STORE", storeId: o.storeId, title: `Order #${o.number} approved (overage billed next statement)`, link: `/s/${o.store.slug}/orders/${orderId}` });
     await notify(tx, { audience: "FULFILLMENT", storeId: o.storeId, title: `New customer order ${o.store.name} #${o.number}`, link: `/fulfillment/${orderId}` });
     await audit(tx, actor.id, "order.approve_hold", "Order", orderId);
@@ -127,6 +130,7 @@ export function cancelOrder(orderId: string, actor: Actor, reason?: string) {
     if (o.status !== "DRAFT")
       for (const e of refundEntries(o))
         await tx.ledgerEntry.create({ data: { storeId: o.storeId, ...e, orderId, createdById: actor.id, memo: `Cancel #${o.number}` } });
+    if (await tx.orderPart.count({ where: { orderId, status: "SHIPPED" } })) throw new UserError("One parcel of this order has already shipped, so it cannot be cancelled.");
     await tx.order.update({ where: { id: orderId }, data: { status: "CANCELLED", cancelledAt: new Date(), notes: reason ? `${o.notes ?? ""}\nCancelled: ${reason}`.trim() : o.notes } });
     await releaseOrder(tx, orderId, actor.id);
     await releaseStoreStock(tx, o.storeId, orderId, actor.id);
@@ -140,27 +144,40 @@ export function cancelOrder(orderId: string, actor: Actor, reason?: string) {
   });
 }
 
-export function startPacking(orderId: string, actor: Actor) {
+export function startPacking(orderId: string, actor: Actor, kind?: PartKind) {
   return db.$transaction(async (tx) => {
-    const o = await tx.order.findUniqueOrThrow({ where: { id: orderId } });
+    const o = await tx.order.findUniqueOrThrow({ where: { id: orderId }, include: { parts: true } });
+    const part = kind ? o.parts.find((p) => p.kind === kind) : undefined;
+    if (o.parts.length && !part) throw new UserError("Choose which parcel to pack.");
+    if (part) {
+      if (part.status !== "APPROVED" || (o.status !== "APPROVED" && o.status !== "PACKING")) throw new UserError("This parcel is not ready to pack.");
+      await tx.orderPart.update({ where: { id: part.id }, data: { status: "PACKING", packedAt: new Date() } });
+      if (o.status === "APPROVED") await tx.order.update({ where: { id: orderId }, data: { status: "PACKING", packedAt: new Date() } });
+      await audit(tx, actor.id, "order.packing", "Order", orderId, { kind });
+      return;
+    }
     if (o.status !== "APPROVED") throw new UserError("Only approved orders can be packed.");
     await tx.order.update({ where: { id: orderId }, data: { status: "PACKING", packedAt: new Date() } });
     await audit(tx, actor.id, "order.packing", "Order", orderId);
   });
 }
 
-export function markShipped(orderId: string, actor: Actor, s: { carrier: string; trackingNo: string; shippingFeeCents: number }, inTx?: (tx: Tx) => Promise<void>) {
+export function markShipped(orderId: string, actor: Actor, s: { carrier: string; trackingNo: string; shippingFeeCents: number }, inTx?: (tx: Tx) => Promise<void>, kind?: PartKind) {
   return db.$transaction(async (tx) => {
-    const o = await tx.order.findUniqueOrThrow({ where: { id: orderId }, include: { store: true } });
+    const o = await tx.order.findUniqueOrThrow({ where: { id: orderId }, include: { store: true, parts: true } });
+    const part = kind ? o.parts.find((p) => p.kind === kind) : undefined;
+    if (o.parts.length && !part) throw new UserError("Choose which parcel to ship.");
     if (o.status !== "PACKING" && o.status !== "APPROVED") throw new UserError("Order is not ready to ship.");
+    if (part && part.status !== "PACKING" && part.status !== "APPROVED") throw new UserError("This parcel is not ready to ship.");
     if (s.shippingFeeCents < 0) throw new UserError("Shipping fee cannot be negative.");
     await inTx?.(tx); // e.g. the pen warehouse takes its own stock out
+    const only = part ? await partProductIds(tx, orderId, part.kind as PartKind) : undefined; // a parcel ships only its own lines
     try {
       // an order reserved from the store's own stock ships from it; anything else uses the GP warehouse stock as before
       if ((await storeReserved(tx, orderId)).size) {
         await lockStore(tx, o.storeId);
-        await shipStoreStock(tx, o.storeId, orderId, actor.id);
-      } else await shipFromStock(tx, orderId, actor.id);
+        await shipStoreStock(tx, o.storeId, orderId, actor.id, only);
+      } else await shipFromStock(tx, orderId, actor.id, only);
     } catch (e) {
       if (e instanceof StockError) throw new UserError(e.message);
       throw e;
@@ -168,14 +185,23 @@ export function markShipped(orderId: string, actor: Actor, s: { carrier: string;
     // shipping is billed in its own bucket and never reduces purchasing credit
     if (s.shippingFeeCents > 0)
       await tx.ledgerEntry.create({
-        data: { storeId: o.storeId, bucket: "SHIPPING", type: "SHIPPING_CHARGE", amountCents: s.shippingFeeCents, orderId, createdById: actor.id, memo: `Ship #${o.number} ${s.carrier}` },
+        data: { storeId: o.storeId, bucket: "SHIPPING", type: "SHIPPING_CHARGE", amountCents: s.shippingFeeCents, orderId, createdById: actor.id, memo: `Ship #${o.number}${part ? ` (${part.kind})` : ""} ${s.carrier}` },
       });
-    await tx.order.update({
-      where: { id: orderId },
-      data: { status: "SHIPPED", shippedAt: new Date(), carrier: s.carrier, trackingNo: s.trackingNo, shippingFeeCents: s.shippingFeeCents },
-    });
-    await notify(tx, { audience: "STORE", storeId: o.storeId, title: `Order #${o.number} shipped · ${s.carrier} ${s.trackingNo}`, link: `/s/${o.store.slug}/orders/${orderId}` });
-    await audit(tx, actor.id, "order.ship", "Order", orderId, s);
+    const now = new Date();
+    let done = true;
+    if (part) {
+      await tx.orderPart.update({ where: { id: part.id }, data: { status: "SHIPPED", shippedAt: now, carrier: s.carrier, trackingNo: s.trackingNo, shippingFeeCents: s.shippingFeeCents } });
+      const all = (await tx.orderPart.findMany({ where: { orderId } }));
+      done = all.every((p) => p.status === "SHIPPED");
+      if (done) {
+        const t = all.filter((p) => p.trackingNo);
+        await tx.order.update({ where: { id: orderId }, data: { status: "SHIPPED", shippedAt: now, carrier: [...new Set(t.map((p) => p.carrier))].join(" / "), trackingNo: t.map((p) => p.trackingNo).join(" / "), shippingFeeCents: all.reduce((n, p) => n + (p.shippingFeeCents ?? 0), 0) } });
+      } else if (o.status === "APPROVED") await tx.order.update({ where: { id: orderId }, data: { status: "PACKING", packedAt: now } });
+    } else {
+      await tx.order.update({ where: { id: orderId }, data: { status: "SHIPPED", shippedAt: now, carrier: s.carrier, trackingNo: s.trackingNo, shippingFeeCents: s.shippingFeeCents } });
+    }
+    await notify(tx, { audience: "STORE", storeId: o.storeId, title: `Order #${o.number}${part ? ` ${part.kind === "pen" ? "pens and kits" : "vials"}` : ""} shipped · ${s.carrier} ${s.trackingNo}`, link: `/s/${o.store.slug}/orders/${orderId}` });
+    await audit(tx, actor.id, "order.ship", "Order", orderId, { ...s, kind });
   });
 }
 

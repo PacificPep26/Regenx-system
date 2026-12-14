@@ -12,6 +12,7 @@ export async function loadOrder(id: string) {
       store: true,
       customer: true,
       items: { include: { product: true } },
+      parts: true,
       ledger: { orderBy: { createdAt: "asc" } },
     },
   });
@@ -42,7 +43,13 @@ export function OrderDetail({ o, showMoney, customerHref, actions, showLedger, g
       <section className="panel border-l-4 border-l-navy p-3">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div><div className="label">Recipient</div><b className="break-words">{o.shipName}</b></div>
-          <div className="min-w-0"><div className="label">Tracking</div><span className="break-all text-sm">{o.trackingNo ? [o.carrier, o.trackingNo].filter(Boolean).join(" ") : "Not assigned yet"}</span></div>
+          <div className="min-w-0"><div className="label">Tracking</div>{o.parts.length ? (
+            <ul className="space-y-0.5 text-sm">
+              {[...o.parts].sort((a, b) => a.kind.localeCompare(b.kind)).map((p) => (
+                <li key={p.id} className="break-all"><b>{p.kind === "pen" ? "Pens and kits" : "Vials"}:</b> {p.trackingNo ? [p.carrier, p.trackingNo].filter(Boolean).join(" ") : p.status === "PACKING" ? "Being packed" : "Waiting to be packed"}</li>
+              ))}
+            </ul>
+          ) : <span className="break-all text-sm">{o.trackingNo ? [o.carrier, o.trackingNo].filter(Boolean).join(" ") : "Not assigned yet"}</span>}</div>
         </div>
         <details className="mt-2 border-t border-line pt-2 print:hidden">
           <summary className="min-h-9 cursor-pointer text-sm font-medium text-navy">Shipping address</summary>

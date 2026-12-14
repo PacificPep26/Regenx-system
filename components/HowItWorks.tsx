@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { usePathname, useRouter } from "next/navigation";
 import { HelpCircle } from "lucide-react";
 
@@ -89,7 +90,7 @@ export function HowItWorks({ role, kind, home }: { role: string; kind?: string |
   return (
     <>
       <button className="btn h-10 w-10 shrink-0 px-0" data-tour="help" aria-label="How it works" title="How it works" onClick={() => setI(0)}><HelpCircle size={18} /></button>
-      {step && (
+      {step && typeof document !== "undefined" && createPortal(
         <div className="fixed inset-0 z-[80]" role="dialog" aria-modal="true" aria-label="Guided tour">
           {box ? (
             <div aria-hidden className="pointer-events-none fixed border-2 border-red" style={{ left: box.left - 4, top: box.top - 4, width: box.width + 8, height: box.height + 8, boxShadow: "0 0 0 9999px rgba(15,23,42,0.55)" }} />
@@ -103,7 +104,8 @@ export function HowItWorks({ role, kind, home }: { role: string; kind?: string |
               <button className="btn-primary min-h-11 flex-1 justify-center" onClick={() => (last ? setI(null) : setI(i! + 1))}>{last ? "Done" : "Next"}</button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
     </>
   );

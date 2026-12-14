@@ -58,8 +58,8 @@ export async function releaseOrder(tx: Tx, orderId: string, actorId: string | nu
  * Shipping: lock the products, refuse if a tracked product lacks physical stock, then take the units out
  * of on hand and out of this order's reservation. Returns products that dropped to/below their reorder level.
  */
-export async function shipFromStock(tx: Tx, orderId: string, actorId: string | null) {
-  const items = await tx.orderItem.findMany({ where: { orderId }, include: { product: true } });
+export async function shipFromStock(tx: Tx, orderId: string, actorId: string | null, only?: string[]) {
+  const items = await tx.orderItem.findMany({ where: { orderId, ...(only ? { productId: { in: only } } : {}) }, include: { product: true } });
   const ids = items.map((i) => i.productId);
   if (ids.length) await tx.$queryRaw`SELECT id FROM "Product" WHERE id = ANY(${ids}) FOR UPDATE`;
   const [levels, held] = await Promise.all([stockLevels(ids, tx), reservedFor(tx, orderId)]);

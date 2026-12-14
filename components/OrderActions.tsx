@@ -15,9 +15,11 @@ type Props = {
   listHref: string;
   /** list rows: keep the tracking form closed until asked */
   compact?: boolean;
+  /** an order shipped in two parcels: which one these buttons act on ("pen" or "vial") */
+  kind?: string;
 };
 
-export function OrderActions({ orderId, status, role, editHref, listHref, compact }: Props) {
+export function OrderActions({ orderId, status, role, editHref, listHref, compact, kind }: Props) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [msg, setMsg] = useState<{ error?: string; ok?: string }>();
@@ -60,7 +62,7 @@ export function OrderActions({ orderId, status, role, editHref, listHref, compac
           <button className="btn text-red" disabled={pending} onClick={async () => (await confirm({ title: "Delete draft", message: "The draft order will be removed.", confirmLabel: "Delete", danger: true })) && act(() => deleteDraft(orderId), listHref)}>Delete draft</button>
         )}
         {status === "ON_HOLD" && isAdmin && <button className="btn-primary" disabled={pending} onClick={() => act(() => approveHold(orderId))}>Approve overage</button>}
-        {status === "APPROVED" && isOps && <button className="btn-primary" disabled={pending} onClick={() => act(() => packOrder(orderId))}>Order received</button>}
+        {status === "APPROVED" && isOps && <button className="btn-primary" disabled={pending} onClick={() => act(() => packOrder(orderId, kind))}>Order received</button>}
         {(status === "PACKING" || (status === "APPROVED" && isAdmin)) && isOps && <button className="btn" onClick={() => setShipOpen(!shipOpen)}>Enter tracking &amp; ship…</button>}
         {(status === "SHIPPED" || status === "DELIVERED") && isOps && <button className="btn" onClick={() => setFeeOpen(!feeOpen)}>Shipping cost…</button>}
         {status === "SHIPPED" && isOps && <button className="btn-primary" disabled={pending} onClick={() => act(() => deliverOrder(orderId))}>Mark delivered</button>}
@@ -99,6 +101,7 @@ export function OrderActions({ orderId, status, role, editHref, listHref, compac
       {shipOpen && (status === "PACKING" || status === "APPROVED") && (
         <form action={shipAction} className={`panel grid grid-cols-1 gap-2 p-3 ${compact ? "[&>*]:!col-span-1" : "sm:grid-cols-4"}`}>
           <input type="hidden" name="orderId" value={orderId} />
+          {kind && <input type="hidden" name="kind" value={kind} />}
           <div><label className="label">Carrier</label><input name="carrier" required className="input" list="carriers" /></div>
           <datalist id="carriers"><option value="USPS" /><option value="UPS" /><option value="FedEx" /><option value="DHL" /></datalist>
           <div className="sm:col-span-2"><label className="label">Tracking #</label><input name="trackingNo" required className="input" /></div>

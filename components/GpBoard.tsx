@@ -5,6 +5,7 @@ import { requireRole } from "@/lib/auth";
 import { hasLegacyStores } from "@/lib/legacyStock";
 import { str, type SP } from "@/lib/query";
 import { FilterBar } from "@/components/FilterBar";
+import { scopeKind, scopeProduct } from "@/lib/scope";
 import { OrderActions } from "@/components/OrderActions";
 import { ShowMore } from "@/components/ShowMore";
 import { GP_FEE_PER_UNIT_CENTS } from "@/lib/gpFee";
@@ -21,7 +22,8 @@ export async function GpBoard({ searchParams, embedded = false }: { searchParams
   const user = await requireRole("ADMIN", "FULFILLMENT");
   const sp = await searchParams;
   const storeQ = str(sp, "store");
-  const storeFilter = storeQ ? { store: { OR: [{ slug: { contains: storeQ, mode: "insensitive" as const } }, { name: { contains: storeQ, mode: "insensitive" as const } }] } } : {};
+  const mine = scopeKind(user) ? { items: { some: { product: scopeProduct(user) } } } : {}; // a vial-only login counts only orders with vials
+  const storeFilter = storeQ ? { ...mine, store: { OR: [{ slug: { contains: storeQ, mode: "insensitive" as const } }, { name: { contains: storeQ, mode: "insensitive" as const } }] } } : mine;
   const now = Date.now();
   const dayStart = new Date(new Date().toLocaleDateString("en-CA", { timeZone: "America/New_York" }) + "T00:00:00-05:00");
   const nyDate = new Date().toLocaleDateString("en-CA", { timeZone: "America/New_York" });

@@ -11,6 +11,7 @@ import { db } from "@/lib/db";
 import { warehouseStore } from "@/lib/warehouse";
 import { isPen } from "@/lib/productKind";
 import { scopeKind } from "@/lib/scope";
+import { statusLabel } from "@/components/ui";
 
 export default async function FulfillmentOrder({ params }: { params: Promise<{ id: string }> }) {
   const u = await requireOps("ADMIN", "FULFILLMENT");
@@ -68,7 +69,20 @@ export default async function FulfillmentOrder({ params }: { params: Promise<{ i
         showMoney={u.role === "ADMIN"}
         gpFee={u.role === "FULFILLMENT"}
         showLedger={false}
-        actions={<div className="print:hidden"><OrderActions orderId={o.id} status={o.status} role={u.role} listHref={u.role === "FULFILLMENT" ? "/gp" : "/fulfillment"} /></div>}
+        actions={
+          <div className="space-y-3 print:hidden">
+            {o.parts.length ? (
+              o.parts.filter((p) => !scopeKind(u) || p.kind === scopeKind(u)).sort((a, b) => a.kind.localeCompare(b.kind)).map((p) => (
+                <section key={p.id} className="border border-line p-3">
+                  <div className="mb-2 text-sm font-bold text-navy">{p.kind === "pen" ? "Pens and kits" : "Vials"} <span className="font-normal text-gray-600">· {statusLabel(p.status)}</span></div>
+                  <OrderActions orderId={o.id} status={p.status} role={u.role} kind={p.kind} listHref="/fulfillment" />
+                </section>
+              ))
+            ) : (
+              <OrderActions orderId={o.id} status={o.status} role={u.role} listHref="/fulfillment" />
+            )}
+          </div>
+        }
       />
     </div>
   );

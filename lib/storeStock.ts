@@ -92,9 +92,9 @@ export async function releaseStoreStock(tx: Tx, storeId: string, orderId: string
 }
 
 /** Shipping: take the reserved units out of the store's stock. */
-export async function shipStoreStock(tx: Tx, storeId: string, orderId: string, actorId: string | null) {
+export async function shipStoreStock(tx: Tx, storeId: string, orderId: string, actorId: string | null, only?: string[]) {
   const held = await storeReserved(tx, orderId);
-  const items = await tx.orderItem.findMany({ where: { orderId } });
+  const items = await tx.orderItem.findMany({ where: { orderId, ...(only ? { productId: { in: only } } : {}) } });
   await tx.storeStockMovement.createMany({
     data: items.map((i) => ({ storeId, productId: i.productId, type: "SHIP" as const, onHandDelta: -i.qty, reservedDelta: -(held.get(i.productId) ?? 0), orderId, createdById: actorId })),
   });

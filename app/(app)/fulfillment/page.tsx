@@ -24,15 +24,20 @@ export default async function FulfillmentPage({ searchParams }: { searchParams: 
     ? { status: { in: ["APPROVED", "PACKING"] }, approvedAt: { lte: new Date(Date.now() - hours * 3600_000) } }
     : { status: { in: flow as (typeof FLOW)[number][] } });
   // a warehouse login that only handles pens/kits sees only orders that contain one
-  const scoped = scopeKind(u) ? { AND: [where, { items: { some: { product: scopeProduct(u) } } }] } : where;
+  // in an order shipped in two parcels, a login whose own parcel is already out no longer sees it among the open work
+  const sk = scopeKind(u);
+  const openOnly = !(str(sp, "status") ?? "APPROVED,PACKING").split(",").some((s) => s === "SHIPPED" || s === "DELIVERED");
+  const scoped = sk ? { AND: [where, { items: { some: { product: scopeProduct(u) } } }, ...(openOnly ? [{ NOT: { parts: { some: { kind: sk, status: { in: ["SHIPPED" as const, "DELIVERED" as const] } } } } }] : [])] } : where;
   const board = str(sp, "view") === "board";
   const { page, skip, take } = pageOf(sp);
-  const [rows, count, stores, views] = await Promise.all([
-    db.order.findMany({ where: scoped, orderBy: [orderSort(sp.sort ? sp : { ...sp, sort: "createdAt_asc" }), { id: "asc" }], select: orderSelect, skip: board ? 0 : skip, take: board ? 300 : take }),
+  const [raw, count, stores, views] = await Promise.all([
+    db.order.findMany({ where: scoped, orderBy: [orderSort(sp.sort ? sp : { ...sp, sort: "createdAt_asc" }), { id: "asc" }], select: { ...orderSelect, parts: { select: { kind: true, status: true } } }, skip: board ? 0 : skip, take: board ? 300 : take }),
     db.order.count({ where: scoped }),
     db.store.findMany({ where: { isWarehouse: false }, orderBy: { name: "asc" }, select: { slug: true, name: true } }),
     viewsFor(u.id, "fulfillment"),
   ]);
+  // a two-parcel order shows the status of the viewer's own parcel
+  const rows = raw.map((o) => ({ ...o, status: (sk && o.parts.find((p) => p.kind === sk)?.status) || o.status }));
   const href = (o: OrderRow) => o.status === "ON_HOLD" && o.store ? `/s/${o.store.slug}/orders/${o.id}` : `/fulfillment/${o.id}`;
   return (
     <div>

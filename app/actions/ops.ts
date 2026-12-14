@@ -10,7 +10,7 @@ import { requireRole, requireOps } from "@/lib/auth";
 import { toCents } from "@/lib/money";
 import { startPacking, markShipped, markDelivered, recordPayment, adjust, setShippingFee, UserError } from "@/lib/orders";
 import { shipFromWarehouse } from "@/lib/warehouse";
-import { penWhere } from "@/lib/productKind";
+import { scopeKind, scopeProduct } from "@/lib/scope";
 import { audit } from "@/lib/audit";
 import { runWeeklyStatements } from "@/lib/statements";
 
@@ -40,25 +40,27 @@ async function run(fn: () => Promise<unknown>, ok: string, paths: string[] = [])
 
 /* ---------- Fulfillment (GP) ---------- */
 
-/** A pen warehouse login may only act on orders that contain a pen or kit. */
+/** A pen or vial warehouse login may only act on orders that contain its kind of item. */
 async function penScope(u: { itemKind: string | null }, orderId: string) {
-  if (u.itemKind === "pen" && !(await db.order.count({ where: { id: orderId, items: { some: { product: penWhere } } } }))) throw new UserError("Not allowed.");
+  if (scopeKind(u) && !(await db.order.count({ where: { id: orderId, items: { some: { product: scopeProduct(u) } } } }))) throw new UserError("Not allowed.");
 }
 
-export async function packOrder(orderId: string) {
+const asKind = (u: { itemKind: string | null }, k?: string) => (scopeKind(u) ?? (k === "pen" || k === "vial" ? k : undefined));
+
+export async function packOrder(orderId: string, kind?: string) {
   const u = await requireOps("ADMIN", "FULFILLMENT");
   await penScope(u, orderId);
-  return run(() => startPacking(orderId, u), "Marked packed. Enter the tracking number to ship.");
+  return run(() => startPacking(orderId, u, asKind(u, kind)), "Marked packed. Enter the tracking number to ship.");
 }
 
 export async function shipOrder(_: OpsState, form: FormData) {
   const u = await requireOps("ADMIN", "FULFILLMENT");
   return run(async () => {
     const p = z
-      .object({ orderId: z.string(), carrier: z.string().trim().min(2).max(40), trackingNo: z.string().trim().min(4).max(60), fee: money })
+      .object({ orderId: z.string(), kind: z.string().optional(), carrier: z.string().trim().min(2).max(40), trackingNo: z.string().trim().min(4).max(60), fee: money })
       .parse(Object.fromEntries(form));
     await penScope(u, p.orderId);
-    await markShipped(p.orderId, u, { carrier: p.carrier, trackingNo: p.trackingNo, shippingFeeCents: p.fee }, u.itemKind === "pen" ? (tx) => shipFromWarehouse(tx, p.orderId, u) : undefined);
+    await markShipped(p.orderId, u, { carrier: p.carrier, trackingNo: p.trackingNo, shippingFeeCents: p.fee }, u.itemKind === "pen" ? (tx) => shipFromWarehouse(tx, p.orderId, u) : undefined, asKind(u, p.kind));
   }, "Marked shipped.");
 }
 
