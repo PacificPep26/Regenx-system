@@ -194,6 +194,19 @@ export function Nav({ role, userName, stores, totalStores = stores.length, unrea
             </div>
           )}
           {primary.map((it) => link(it))}
+          {role === "ADMIN" && (
+            <details open className="group mt-2">
+              <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-4 py-1.5 text-[11px] font-semibold uppercase tracking-wide text-gray-500 hover:bg-hover [&::-webkit-details-marker]:hidden">
+                <span>Warehouses · 2</span>
+                <ChevronDown size={14} className="transition-transform group-open:rotate-180" />
+              </summary>
+              {[["/warehouse/gp", "GP · vials"], ["/warehouse/ashton", "Ashton · pens"]].map(([h, l]) => (
+                <Link key={h} href={h} className={`flex items-center gap-2 border-l-4 py-2 pl-3 pr-3 text-sm ${path === h ? "border-red bg-soft font-semibold text-navy" : "border-transparent text-gray-700 hover:bg-hover"}`}>
+                  <Boxes size={14} className="shrink-0" />{l}
+                </Link>
+              ))}
+            </details>
+          )}
           {stores.length > 0 && (
             <Wrap {...(isPartner ? {} : { open: true })} className="group mt-2">
               {!isPartner && (
