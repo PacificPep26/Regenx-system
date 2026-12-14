@@ -47,11 +47,16 @@ export default async function StoreDashboard({ params, searchParams }: { params:
       ? db.$queryRaw<{ units: number; value: bigint }[]>`SELECT COALESCE(SUM(ss."onHand" - ss."reserved"), 0)::int AS units, COALESCE(SUM((ss."onHand" - ss."reserved") * p."basePriceCents"), 0)::bigint AS value FROM "StoreStock" ss JOIN "Product" p ON p.id = ss."productId" WHERE ss."storeId" = ${store.id}`
       : Promise.resolve([]),
     // a store holds at most a few hundred stocked SKUs: count low / out in memory
-    store.inventoryMode ? db.storeStock.findMany({ where: { storeId: store.id }, select: { onHand: true, reserved: true, reorderLevel: true, product: { select: { name: true } } } }) : Promise.resolve([]),
+    store.inventoryMode ? db.storeStock.findMany({ where: { storeId: store.id }, select: { onHand: true, reserved: true, reorderLevel: true, product: { select: { name: true, strength: true, sku: true } } } }) : Promise.resolve([]),
     store.inventoryMode ? db.inventoryOrder.count({ where: { storeId: store.id, status: "ON_HOLD" } }) : Promise.resolve(0),
   ]);
   const outCount = stockRows.filter((r) => r.onHand - r.reserved <= 0).length;
   const lowCount = stockRows.filter((r) => { const a = r.onHand - r.reserved; return a > 0 && a <= effectiveMinimum(r.reorderLevel, r.product.name); }).length;
+  // quick view: what is out or low first, then the biggest piles
+  const quick = stockRows
+    .map((r) => { const a = r.onHand - r.reserved; return { ...r.product, a, rank: a <= 0 ? 0 : a <= effectiveMinimum(r.reorderLevel, r.product.name) ? 1 : 2 }; })
+    .sort((x, y) => x.rank - y.rank || y.a - x.a)
+    .slice(0, 8);
   const sumOf = (bucket: string, types: string[]) => weekLedger.filter((r) => r.bucket === bucket && types.includes(r.type)).reduce((n, r) => n + (r._sum.amountCents ?? 0), 0);
   // cost of goods = what orders took from credit (+ what went over credit), net of cancellations
   const weekGoods = -sumOf("CREDIT", ["ORDER_DEBIT", "ORDER_REFUND"]) + sumOf("OUTSTANDING", ["OVERAGE", "OVERAGE_REVERSAL"]);
@@ -194,28 +199,47 @@ export default async function StoreDashboard({ params, searchParams }: { params:
         </section>
 
         {/* 2. latest activity */}
+        <div className="min-w-0 space-y-4">
+        {store.inventoryMode && (
+          <section>
+            <div className="mb-2 flex items-center justify-between"><h2 className="label mb-0">Your stock</h2><Link href={`${base}/inventory`} className="text-sm text-navy underline">All</Link></div>
+            {!quick.length ? (
+              <Empty>No stock yet. Use + Add inventory.</Empty>
+            ) : (
+              <ul className="divide-y divide-line border border-line">
+                {quick.map((r) => (
+                  <li key={r.sku} className="flex min-h-11 items-center gap-2 px-3 py-2 text-sm">
+                    <span className="min-w-0 flex-1 truncate">{r.name} <span className="text-gray-500">{r.strength}</span></span>
+                    <b className={r.rank === 0 ? "text-red" : r.rank === 1 ? "text-warn" : ""}>{r.a}</b>
+                    {canEdit && r.rank < 2 && <Link href={`${base}/inventory?add=1&reorder=${encodeURIComponent(r.sku)}`} className="btn-primary h-8 px-2 text-xs">Reorder</Link>}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        )}
         <section>
           <div className="mb-2 flex items-center justify-between"><h2 className="label mb-0">Recent orders</h2><Link href={`${base}/orders`} className="text-sm text-navy underline">All</Link></div>
           {!recent.length ? (
-            <Empty>No orders yet.</Empty>
+            <Empty>No orders yet. {canEdit ? <Link href={`${base}/orders/new`} className="text-navy underline">Add the first one</Link> : null}</Empty>
           ) : (
             <div className="border border-line">
               {canSeePrices && (
-                <div className="hidden grid-cols-[minmax(0,1fr)_5.5rem_4.5rem_4rem] gap-2 border-b border-line bg-soft px-3 py-2 text-right text-[10px] font-semibold uppercase text-gray-600 sm:grid">
+                <div className="hidden">
                   <span className="text-left">Order</span><span>Status</span><span>Goods</span><span>Ship</span>
                 </div>
               )}
               <ul className="divide-y divide-line">
                 {recent.slice(0, 5).map((o) => (
                   <li key={o.id}>
-                    <Link href={`${base}/orders/${o.id}`} className={`grid min-h-11 grid-cols-[minmax(0,1fr)_auto] items-start gap-x-2 gap-y-1 px-3 py-3 text-sm hover:bg-hover ${canSeePrices ? "sm:grid-cols-[minmax(0,1fr)_5.5rem_4.5rem_4rem]" : ""}`}>
+                    <Link href={`${base}/orders/${o.id}`} className={`grid min-h-11 grid-cols-[minmax(0,1fr)_auto] items-start gap-x-2 gap-y-1 px-3 py-3 text-sm hover:bg-hover`}>
                       <span className="min-w-0 break-words"><b className="text-navy">#{o.number}</b> {o.customer.name}</span>
                       <span className="justify-self-end"><Badge value={o.status} /></span>
                       {canSeePrices && (
                         <>
-                          <span className="text-xs text-gray-600 sm:justify-self-end sm:text-right"><span className="sm:sr-only">Goods </span><Money cents={o.totalCents} /></span>
+                          <span className="text-xs text-gray-600">Goods <Money cents={o.totalCents} /></span>
                           <span className="text-right text-xs text-gray-600">
-                            {o.shippingFeeCents != null ? <><span className="sm:sr-only">Shipping </span><Money cents={o.shippingFeeCents} /></> : <span className="hidden sm:inline">—</span>}
+                            {o.shippingFeeCents != null ? <>Shipping <Money cents={o.shippingFeeCents} /></> : null}
                           </span>
                         </>
                       )}
@@ -226,6 +250,7 @@ export default async function StoreDashboard({ params, searchParams }: { params:
             </div>
           )}
         </section>
+        </div>
       </div>
 
       {/* 3. reference only: collapsed until asked for */}
