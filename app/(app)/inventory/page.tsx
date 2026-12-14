@@ -3,7 +3,6 @@ import { requireOps } from "@/lib/auth";
 import { inventoryList } from "@/lib/inventoryList";
 import { StoreStockList } from "@/components/StoreStockList";
 import { SellModal } from "@/components/SellModal";
-import { HowItWorks } from "@/components/HowItWorks";
 import { PageHeader } from "@/components/ui";
 import { penWhere } from "@/lib/productKind";
 import { storeLevels } from "@/lib/storeStock";
@@ -23,7 +22,7 @@ export default async function AllInventory({ searchParams }: { searchParams: Pro
     const items = products.map((p) => ({ ...p, have: levels.get(p.id)?.available ?? 0, priceCents: prices.get(p.id) ?? 0 })).filter((p) => p.have > 0);
     return (
       <div className="space-y-4">
-        <PageHeader title="Stock" actions={<div className="flex flex-wrap gap-2"><HowItWorks /><Link href="/receiving" className="btn">Incoming goods</Link><SellModal items={items} feeCents={WISE_FEE_CENTS} /></div>} />
+        <PageHeader title="Stock" actions={<div className="flex flex-wrap gap-2"><Link href="/receiving" className="btn">Incoming goods</Link><SellModal items={items} feeCents={WISE_FEE_CENTS} /></div>} />
         <StoreStockList data={data} base="/inventory" sp={sp} lockType />
       </div>
     );

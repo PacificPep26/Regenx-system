@@ -2,7 +2,6 @@ import { notFound } from "next/navigation";
 import { requireOps } from "@/lib/auth";
 import { incomingForWarehouse } from "@/lib/warehouse";
 import { ActionForm } from "@/components/ActionForm";
-import { HowItWorks } from "@/components/HowItWorks";
 import { Empty, PageHeader, fmtDate } from "@/components/ui";
 import { receiveGoods } from "@/app/actions/sell";
 
@@ -13,7 +12,7 @@ export default async function Receiving() {
   const incoming = await incomingForWarehouse();
   return (
     <div className="max-w-xl space-y-4">
-      <PageHeader title="Incoming goods" actions={<HowItWorks />} />
+      <PageHeader title="Incoming goods" />
       {!incoming.length ? <Empty>Nothing waiting to be received.</Empty> : incoming.map((o) => (
         <section key={o.id} className="panel p-3">
           <div className="mb-2 flex items-baseline justify-between"><b className="text-navy">Purchase #{o.number}</b><span className="text-xs text-gray-500">{fmtDate(o.at)}</span></div>

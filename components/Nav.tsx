@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { logout } from "@/app/actions/auth";
 import { NotificationBell } from "./NotificationBell";
+import { HowItWorks } from "./HowItWorks";
 import type { Unread } from "@/lib/notify";
 
 export type NavStore = { id: string; slug: string; name: string; health: "green" | "yellow" | "red" | "grey"; showMoney: boolean; inventoryMode: boolean; newOrders: number };
@@ -161,7 +162,7 @@ export function Nav({ role, kind = null, userName, stores, totalStores = stores.
       if (trigger instanceof HTMLElement && trigger.isConnected && compact.matches) trigger.focus();
     };
   }, [open]);
-  const bell = <NotificationBell unread={live.notifications} />;
+  const bell = <span className="flex items-center gap-2"><HowItWorks role={role} kind={kind} /><NotificationBell unread={live.notifications} /></span>;
 
   return (
     <>
