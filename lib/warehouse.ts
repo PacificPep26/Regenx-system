@@ -17,8 +17,8 @@ export const warehouseStore = async (tx: Pick<Tx, "store">) => {
 };
 
 /** Wholesale unit price the warehouse pays: catalog price less the price store's discount. */
-export async function wholesalePrices(tx: Pick<Tx, "store" | "product">, productIds: string[]) {
-  const ref = await tx.store.findFirst({ where: { name: { contains: PRICE_STORE_NAME, mode: "insensitive" }, isWarehouse: false }, select: { discountBps: true } });
+export async function wholesalePrices(tx: Pick<Tx, "store" | "product">, productIds: string[], storeId?: string) {
+  const ref = storeId ? await tx.store.findUnique({ where: { id: storeId }, select: { discountBps: true } }) : await tx.store.findFirst({ where: { name: { contains: PRICE_STORE_NAME, mode: "insensitive" }, isWarehouse: false }, select: { discountBps: true } });
   const bps = ref?.discountBps ?? 0;
   const ps = await tx.product.findMany({ where: { id: { in: productIds } }, select: { id: true, basePriceCents: true } });
   return new Map(ps.map((p) => [p.id, Math.round((p.basePriceCents * (10000 - bps)) / 10000)]));
@@ -72,21 +72,23 @@ export async function quote(items: { productId: string; qty: number }[]) {
 }
 
 /** The warehouse paid by Wise: units leave its stock at once and admin is told to confirm the money and restock. */
-export function createWarehouseSale(items: { productId: string; qty: number }[], actor: Actor) {
+export function createWarehouseSale(items: { productId: string; qty: number }[], actor: Actor, fromStoreId: string) {
   return db.$transaction(async (tx) => {
     const w = await warehouseStore(tx);
     await lockStore(tx, w.id);
+    const from = await tx.store.findFirst({ where: { id: fromStoreId, isWarehouse: false }, select: { id: true, name: true, discountBps: true } });
+    if (!from) throw new UserError("Choose a store.");
     const wanted = items.filter((i) => i.qty > 0);
     if (!wanted.length) throw new UserError("Enter a quantity for at least one product.");
     const products = await tx.product.findMany({ where: { id: { in: wanted.map((i) => i.productId) }, active: true } });
     const lines = wanted.map((i) => ({ ...i, product: products.find((p) => p.id === i.productId)! }));
     if (lines.some((l) => !l.product || !isPen(l.product.name))) throw new UserError("Unknown product.");
     await assertStoreStock(tx, w.id, lines, (m) => new UserError(m.replace(/ Order inventory first\.$/, "").replace("your inventory", "stock")));
-    const prices = await wholesalePrices(tx, lines.map((l) => l.productId));
+    const prices = await wholesalePrices(tx, lines.map((l) => l.productId), from.id);
     const subtotalCents = lines.reduce((n, l) => n + (prices.get(l.productId) ?? 0) * l.qty, 0);
     const sale = await tx.warehouseSale.create({
       data: {
-        warehouseId: w.id, subtotalCents, feeCents: WISE_FEE_CENTS, totalCents: subtotalCents + WISE_FEE_CENTS, createdById: actor.id,
+        warehouseId: w.id, storeId: from.id, subtotalCents, feeCents: WISE_FEE_CENTS, totalCents: subtotalCents + WISE_FEE_CENTS, createdById: actor.id,
         items: { create: lines.map((l) => ({ productId: l.productId, qty: l.qty, unitPriceCents: prices.get(l.productId) ?? 0 })) },
       },
     });
@@ -97,8 +99,8 @@ export function createWarehouseSale(items: { productId: string; qty: number }[],
     await notify(tx, {
       audience: "ADMIN",
       storeId: w.id,
-      title: `Ashton paid ${formatUSD(sale.totalCents)} for ${lines.slice(0, 2).map((l) => `${l.qty}x ${l.product.name} ${l.product.strength}`.trim()).join(", ")}${lines.length > 2 ? ` +${lines.length - 2} more` : ""}`,
-      body: lines.map((l) => `${l.product.name} ${l.product.strength}: ${levels.get(l.productId)?.available ?? 0} left`).join("\n") + "\nConfirm the Wise payment and restock.",
+      title: `Ashton paid ${formatUSD(sale.totalCents)} for goods of ${from.name}: ${lines.slice(0, 2).map((l) => `${l.qty}x ${l.product.name} ${l.product.strength}`.trim()).join(", ")}${lines.length > 2 ? ` +${lines.length - 2} more` : ""}`,
+      body: lines.map((l) => `${l.product.name} ${l.product.strength}: ${levels.get(l.productId)?.available ?? 0} left at Ashton`).join("\n") + "\nConfirm the Wise payment and restock.",
       link: "/warehouse/ashton",
     });
     await audit(tx, actor.id, "warehouse.sale", "WarehouseSale", sale.id, { totalCents: sale.totalCents });

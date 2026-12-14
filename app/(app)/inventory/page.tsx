@@ -18,11 +18,15 @@ export default async function AllInventory({ searchParams }: { searchParams: Pro
     const sp = { ...(await searchParams), type: "pen" };
     const w = await warehouseStore(db);
     const [data, products] = await Promise.all([inventoryList(sp, w.id), db.product.findMany({ where: { active: true, ...penWhere }, orderBy: [{ name: "asc" }, { strength: "asc" }], select: { id: true, name: true, strength: true } })]);
-    const [levels, prices] = await Promise.all([storeLevels(db, w.id, products.map((p) => p.id)), wholesalePrices(db, products.map((p) => p.id))]);
-    const items = products.map((p) => ({ ...p, have: levels.get(p.id)?.available ?? 0, priceCents: prices.get(p.id) ?? 0 })).filter((p) => p.have > 0);
+    const partners = await db.store.findMany({ where: { isWarehouse: false, inventoryMode: true }, orderBy: { name: "asc" }, select: { id: true, name: true } });
+    const mine = await storeLevels(db, w.id, products.map((p) => p.id)); // what the warehouse really holds caps what it can take
+    const stores = await Promise.all(partners.map(async (s) => {
+      const [lv, prices] = await Promise.all([storeLevels(db, s.id, products.map((p) => p.id)), wholesalePrices(db, products.map((p) => p.id), s.id)]);
+      return { ...s, items: products.map((p) => ({ ...p, have: Math.min(lv.get(p.id)?.available ?? 0, mine.get(p.id)?.available ?? 0), priceCents: prices.get(p.id) ?? 0 })).filter((p) => p.have > 0) };
+    }));
     return (
       <div className="space-y-4">
-        <PageHeader title="Stock" actions={<div className="flex flex-wrap gap-2"><Link href="/receiving" className="btn">Incoming goods</Link><SellModal items={items} feeCents={WISE_FEE_CENTS} /></div>} />
+        <PageHeader title="Stock" actions={<div className="flex flex-wrap gap-2"><Link href="/receiving" className="btn">Incoming goods</Link><span data-tour="sell" className="inline-flex"><SellModal stores={stores} feeCents={WISE_FEE_CENTS} /></span></div>} />
         <StoreStockList data={data} base="/inventory" sp={sp} lockType />
       </div>
     );

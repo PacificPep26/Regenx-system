@@ -18,7 +18,7 @@ export type NavStore = { id: string; slug: string; name: string; health: "green"
 const DOT = { green: "bg-ok", yellow: "bg-warn", red: "bg-red", grey: "bg-gray-300" };
 type Item = [href: string, label: string, icon: LucideIcon];
 
-export function Nav({ role, kind = null, userName, stores, totalStores = stores.length, unread, legacyStock = false }: { role: Role; kind?: string | null; userName: string; stores: NavStore[]; totalStores?: number; unread: Unread; legacyStock?: boolean }) {
+export function Nav({ role, kind = null, incoming = 0, userName, stores, totalStores = stores.length, unread, legacyStock = false }: { role: Role; kind?: string | null; incoming?: number; userName: string; stores: NavStore[]; totalStores?: number; unread: Unread; legacyStock?: boolean }) {
   const [open, setOpen] = useState(false);
   const drawer = useRef<HTMLElement>(null);
   const path = usePathname();
@@ -106,6 +106,7 @@ export function Nav({ role, kind = null, userName, stores, totalStores = stores.
       <Link
         key={href}
         href={href}
+        data-tour={`nav:${href}`}
         onClick={() => setOpen(false)}
         className={`flex items-center gap-2.5 border-l-4 py-2 pr-3 text-sm ${isPartner ? "min-h-11 lg:min-h-0" : ""} ${indent ? "pl-8" : "pl-4"} ${
           active ? "border-red bg-soft font-semibold text-navy" : "border-transparent text-gray-700 hover:bg-hover"
@@ -124,10 +125,14 @@ export function Nav({ role, kind = null, userName, stores, totalStores = stores.
     [`${base}/dashboard`, "Dashboard", LayoutDashboard],
     ...((partnerStore.inventoryMode ? [[`${base}/inventory`, "Inventory", Boxes]] : []) as Item[]),
     [`${base}/orders`, "Orders", FileText],
-  ] : isPartner ? [] : [
+  ] : isPartner ? [] : penWarehouse ? [
+    ["/inventory", "Stock", Boxes],
+    ["/receiving", "Incoming", Package],
+    ["/fulfillment", "Orders", Truck],
+  ] : [
     [role === "ADMIN" ? "/overview" : "/gp", "Home", LayoutDashboard],
     ["/fulfillment", "Orders", Truck],
-    ["/inventory", penWarehouse ? "Stock" : "Inventory", Boxes],
+    ["/inventory", "Inventory", Boxes],
   ];
   const mobileMoreActive = !shortcuts.some(([href]) => within(href));
   const desktopOnly = "lg:hidden";
@@ -162,7 +167,7 @@ export function Nav({ role, kind = null, userName, stores, totalStores = stores.
       if (trigger instanceof HTMLElement && trigger.isConnected && compact.matches) trigger.focus();
     };
   }, [open]);
-  const bell = <span className="flex items-center gap-2"><HowItWorks role={role} kind={kind} /><NotificationBell unread={live.notifications} /></span>;
+  const bell = <span className="flex items-center gap-2"><HowItWorks role={role} kind={kind} home={partnerStore ? `/s/${partnerStore.slug}` : undefined} /><span data-tour="bell"><NotificationBell unread={live.notifications} /></span></span>;
 
   return (
     <>
@@ -199,7 +204,7 @@ export function Nav({ role, kind = null, userName, stores, totalStores = stores.
               ].map((item) => link(item))}
             </div>
           )}
-          {primary.map((it) => link(it))}
+          {primary.map((it) => link(it, false, it[0] === "/receiving" ? incoming : 0))}
           {role === "ADMIN" && (
             <details open className="group mt-2">
               <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-4 py-1.5 text-[11px] font-semibold uppercase tracking-wide text-gray-500 hover:bg-hover [&::-webkit-details-marker]:hidden">
@@ -277,9 +282,9 @@ export function Nav({ role, kind = null, userName, stores, totalStores = stores.
       {shortcuts.length > 0 && (
         <nav aria-label={isPartner ? "Store navigation" : "Operations navigation"} className="app-bottom fixed inset-x-0 bottom-0 z-30 flex border-t border-line bg-white md:hidden print:hidden">
           {shortcuts.map(([href, label, Icon]) => (
-            <Link key={href} href={href} onClick={() => setOpen(false)} aria-current={within(href) ? "page" : undefined}
+            <Link key={href} href={href} data-tour={`nav:${href}`} onClick={() => setOpen(false)} aria-current={within(href) ? "page" : undefined}
               className={`flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-1 border-t-2 text-xs font-semibold ${within(href) ? "border-red bg-soft text-navy" : "border-transparent text-gray-600"}`}>
-              <Icon size={19} aria-hidden />
+              <span className="relative"><Icon size={19} aria-hidden />{href === "/receiving" && incoming > 0 && <span className="absolute -right-3 -top-2 bg-red px-1 text-[10px] font-bold leading-4 text-white">{incoming}</span>}</span>
               {label}
             </Link>
           ))}

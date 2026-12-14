@@ -44,15 +44,15 @@ run("pen warehouse (db)", async () => {
 
   it("a sale takes the units out of the warehouse only, at the wholesale price plus the Wise fee, and tells admin once", async () => {
     const before = await have(storeId, pen);
-    const id = await w.createWarehouseSale([{ productId: pen, qty: 3 }], ash);
+    const id = await w.createWarehouseSale([{ productId: pen, qty: 3 }], ash, storeId);
     const sale = await db.warehouseSale.findUniqueOrThrow({ where: { id } });
     expect(sale.subtotalCents).toBe(3 * 9_000); // $100 less the 10% store discount
     expect(sale.totalCents).toBe(3 * 9_000 + sale.feeCents);
     expect(await have(whId, pen)).toBe(5);
     expect(await have(storeId, pen)).toBe(before);
     expect(await db.notification.count({ where: { audience: "ADMIN", title: { contains: "Ashton paid" } } })).toBe(1);
-    await expect(w.createWarehouseSale([{ productId: pen, qty: 6 }], ash)).rejects.toThrow(/Not enough/);
-    await expect(w.createWarehouseSale([{ productId: vial, qty: 1 }], ash)).rejects.toThrow(/Unknown product/);
+    await expect(w.createWarehouseSale([{ productId: pen, qty: 6 }], ash, storeId)).rejects.toThrow(/Not enough/);
+    await expect(w.createWarehouseSale([{ productId: vial, qty: 1 }], ash, storeId)).rejects.toThrow(/Unknown product/);
     await w.cancelWarehouseSale(id, admin);
     expect(await have(whId, pen)).toBe(8);
     await expect(w.cancelWarehouseSale(id, admin)).rejects.toThrow(/Already handled/);

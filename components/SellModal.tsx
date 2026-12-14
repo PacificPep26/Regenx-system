@@ -7,11 +7,14 @@ import { reportSale } from "@/app/actions/sell";
 import { WISE_PAY_URL } from "@/lib/constants";
 
 type Item = { id: string; name: string; strength: string; have: number; priceCents: number };
+type Store = { id: string; name: string; items: Item[] };
 const usd = (c: number) => `$${(c / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 /** Pick products, pay the wholesale total by Wise, then tell admin. Stock only moves when "I have paid" is pressed. */
-export function SellModal({ items, feeCents }: { items: Item[]; feeCents: number }) {
+export function SellModal({ stores, feeCents }: { stores: Store[]; feeCents: number }) {
   const [open, setOpen] = useState(false);
+  const [storeId, setStoreId] = useState(stores[0]?.id ?? "");
+  const items = stores.find((s) => s.id === storeId)?.items ?? [];
   const [q, setQ] = useState<Record<string, number>>({});
   const [paying, setPaying] = useState(false);
   const [qr, setQr] = useState<string>();
@@ -23,6 +26,7 @@ export function SellModal({ items, feeCents }: { items: Item[]; feeCents: number
   useEffect(() => {
     if (paying && WISE_PAY_URL && !qr) QRCode.toDataURL(WISE_PAY_URL, { margin: 1, width: 240 }).then(setQr);
   }, [paying, qr]);
+  const pick = (id: string) => { setStoreId(id); setQ({}); };
   const close = () => { if (msg?.ok) setQ({}); setOpen(false); setPaying(false); setMsg(undefined); };
   return (
     <>
@@ -38,17 +42,20 @@ export function SellModal({ items, feeCents }: { items: Item[]; feeCents: number
               <p role="status" className="p-4 text-sm font-semibold text-navy">{msg.ok}</p>
             ) : !paying ? (
               <div className="space-y-3 p-4 text-sm">
+                <label className="block"><span className="label">Store</span>
+                  <select className="input h-11 w-full" value={storeId} onChange={(e) => pick(e.target.value)}>{stores.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select>
+                </label>
                 <ul className="divide-y divide-line border border-line">
                   {items.map((i) => (
                     <li key={i.id} className="flex items-center gap-2 px-3 py-2">
                       <div className="min-w-0 flex-1">
                         <div className="truncate font-semibold">{i.name} <span className="font-normal text-gray-600">{i.strength}</span></div>
-                        <div className="text-xs text-gray-500">{i.have} in stock · {usd(i.priceCents)} each</div>
+                        <div className="text-xs text-gray-500">{i.have} available · {usd(i.priceCents)} each</div>
                       </div>
                       <input type="number" min={0} max={i.have} inputMode="numeric" placeholder="0" aria-label={`${i.name} ${i.strength} quantity`} className="input h-11 w-20 text-right" value={q[i.id] || ""} onChange={(e) => setQ({ ...q, [i.id]: Math.max(0, Math.min(i.have, Math.trunc(Number(e.target.value)) || 0)) })} />
                     </li>
                   ))}
-                  {!items.length && <li className="px-3 py-3 text-gray-500">Nothing in stock.</li>}
+                  {!items.length && <li className="px-3 py-3 text-gray-500">Nothing to take from this store yet. Mark incoming goods as received first.</li>}
                 </ul>
                 <div className="flex items-center justify-between"><span>Total with {usd(feeCents)} Wise fee</span><b className="text-lg text-navy">{lines.length ? usd(total) : "$0.00"}</b></div>
                 <button className="btn-primary min-h-11 w-full justify-center" disabled={!lines.length} onClick={() => setPaying(true)}>Continue to payment</button>
@@ -64,7 +71,7 @@ export function SellModal({ items, feeCents }: { items: Item[]; feeCents: number
                 <a className="btn min-h-11 w-full justify-center" target="_blank" rel="noreferrer" href={WISE_PAY_URL}>Pay with Wise</a>
                 {msg?.error && <p role="alert" className="border-l-4 border-red bg-red/5 px-3 py-2 text-red">{msg.error}</p>}
                 <p className="text-xs text-gray-600">Press the button below only after you have sent the money.</p>
-                <button className="btn-primary min-h-11 w-full justify-center" disabled={pending} onClick={() => start(async () => setMsg(await reportSale(lines.map((i) => ({ productId: i.id, qty: q[i.id] })))))}>{pending ? "Sending…" : "I have paid"}</button>
+                <button className="btn-primary min-h-11 w-full justify-center" disabled={pending} onClick={() => start(async () => setMsg(await reportSale(storeId, lines.map((i) => ({ productId: i.id, qty: q[i.id] })))))}>{pending ? "Sending…" : "I have paid"}</button>
                 <button className="btn min-h-11 w-full justify-center" onClick={() => setPaying(false)}>Back</button>
               </div>
             )}

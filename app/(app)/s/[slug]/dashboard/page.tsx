@@ -144,7 +144,7 @@ export default async function StoreDashboard({ params, searchParams }: { params:
                 {canEdit && (
                   <div className="flex w-full gap-2 sm:w-auto">
                     {store.inventoryMode && <AddInventoryPanel storeId={store.id} slug={slug} discountBps={firstBps} creditCents={bal.CREDIT} icon={false} label="+ Add inventory" className="btn h-9 flex-1 justify-center px-2 text-xs sm:h-10 sm:flex-none sm:px-4 sm:text-sm" />}
-                    <Link href={`${base}/orders/new`} className="btn-primary h-9 flex-1 justify-center px-2 text-xs sm:h-10 sm:flex-none sm:px-4 sm:text-sm">+ Add customer order</Link>
+                    <Link href={`${base}/orders/new`} data-tour="add-order" className="btn-primary h-9 flex-1 justify-center px-2 text-xs sm:h-10 sm:flex-none sm:px-4 sm:text-sm">+ Add customer order</Link>
                   </div>
                 )}
               </div>
@@ -201,7 +201,7 @@ export default async function StoreDashboard({ params, searchParams }: { params:
         {/* 2. latest activity */}
         <div className="min-w-0 space-y-4">
         {store.inventoryMode && (
-          <section>
+          <section data-tour="stock-panel">
             <div className="mb-2 flex items-center justify-between"><h2 className="label mb-0">Your stock</h2><Link href={`${base}/inventory`} className="text-sm text-navy underline">All</Link></div>
             {!quick.length ? (
               <Empty>No stock yet. Use + Add inventory.</Empty>

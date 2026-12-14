@@ -1,3 +1,4 @@
+import { incomingForWarehouse } from "@/lib/warehouse";
 import { requireUser, isPartner } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { health } from "@/lib/balances";
@@ -44,7 +45,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   }));
   return (
     <div className="app-shell min-h-dvh lg:flex">
-      <Nav role={user.role} kind={user.itemKind ?? null} userName={user.name} stores={user.itemKind === "pen" ? [] : stores} totalStores={user.itemKind === "pen" ? 0 : total} unread={unread} legacyStock={user.role !== "PARTNER_OWNER" && user.role !== "PARTNER_STAFF" ? await hasLegacyStores() : false} />
+      <Nav role={user.role} kind={user.itemKind ?? null} incoming={user.itemKind === "pen" ? (await incomingForWarehouse()).length : 0} userName={user.name} stores={user.itemKind === "pen" ? [] : stores} totalStores={user.itemKind === "pen" ? 0 : total} unread={unread} legacyStock={user.role !== "PARTNER_OWNER" && user.role !== "PARTNER_STAFF" ? await hasLegacyStores() : false} />
       <main className="app-main min-w-0 flex-1 px-4 py-4 md:px-8 md:py-6">{children}</main>
     </div>
   );

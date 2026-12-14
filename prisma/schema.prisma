@@ -599,6 +599,8 @@ model WarehouseSale {
   id            String              @id @default(cuid())
   number        Int                 @unique @default(autoincrement())
   warehouseId   String
+  /// The partner store whose goods were taken (shown to admin only).
+  storeId       String?
   status        WarehouseSaleStatus @default(PAID_REPORTED)
   subtotalCents Int
   feeCents      Int

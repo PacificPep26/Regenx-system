@@ -1,60 +1,106 @@
 "use client";
 
-import { useState } from "react";
-import { HelpCircle, X } from "lucide-react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { HelpCircle } from "lucide-react";
 
-type Step = { title: string; body: string };
+/** One stop of the tour: highlights the element `[data-tour="target"]` (if it is on screen) and explains it. */
+type Step = { target?: string; path?: string; title: string; body: string };
 
 const PEN: Step[] = [
-  { title: "1. Receive goods", body: "When a purchase is on its way it shows under Incoming goods. Count what arrived, fix the numbers if they differ, then press Mark received. The units are added to your stock." },
-  { title: "2. Pack customer orders", body: "New customer orders appear under Orders. Open one to see the customer and address. Press Order received when you start, then enter the carrier and tracking number and press Ship." },
-  { title: "3. Sell from your stock", body: "On the Stock page press Sell, choose products and quantities, and pay the total by Wise. After you have sent the money press I have paid. Your stock goes down and the admin is told right away." },
-  { title: "4. Check your stock", body: "Stock shows what you hold now. Items marked Low or Out need to be restocked. Tell the admin if a count looks wrong." },
+  { title: "Welcome", body: "A short walk through everything you use. Press Next, or Skip any time." },
+  { target: "nav:/inventory", path: "/inventory", title: "Stock", body: "Everything you hold right now. Items marked Low or Out need restocking, tell the admin." },
+  { target: "sell", path: "/inventory", title: "Sell", body: "To take units for yourself: press Sell, pick products and quantities, pay the total by Wise, then press I have paid. Your stock goes down and the admin is told at once." },
+  { target: "nav:/receiving", path: "/receiving", title: "Incoming goods", body: "A red number here means goods are on their way. Open it when a parcel arrives." },
+  { target: "receive-form", path: "/receiving", title: "Count and confirm", body: "Count what arrived, fix the numbers if they differ, then press Mark received. The units are added to your stock." },
+  { target: "nav:/fulfillment", path: "/fulfillment", title: "Orders", body: "Customer orders that contain pens or kits. Open one to see the customer and address. Press Order received when you start packing, then enter carrier and tracking number and press Ship." },
+  { target: "bell", title: "Notifications", body: "New orders and updates show here. That is the whole tour. Press ? any time to see it again." },
 ];
 const VIAL: Step[] = [
-  { title: "1. Orders to ship", body: "New customer orders with vials appear under Orders. Open one to see what to pack and where it goes." },
-  { title: "2. Pack and ship", body: "Press Order received when you start. Then enter the carrier, the tracking number and the shipping cost, and press Ship." },
-  { title: "3. Keep stock right", body: "Inventory shows each store's stock. If a count does not match the shelf, press Report mismatch so the admin can fix it." },
-];
-const PARTNER: Step[] = [
-  { title: "1. Add funds", body: "Your deposit pays for what you buy. Press Add funds, send the amount by Wise and wait for the confirmation. You can owe up to $10,000 at most." },
-  { title: "2. Add inventory", body: "Press + Add inventory to buy stock at wholesale. The units join Your stock at once. Changed your mind? Open the purchase and press Undo purchase within 24 hours, if the units are still unused." },
-  { title: "3. Add a customer order", body: "Press + Add customer order, pick the customer and the products from your stock. The order ships and you get the tracking number when it leaves." },
-  { title: "4. Watch your stock", body: "Your stock on the dashboard lists what is Out or Low first. Press Reorder to buy more of that item." },
+  { title: "Welcome", body: "A short walk through everything you use. Press Next, or Skip any time." },
+  { target: "nav:/fulfillment", path: "/fulfillment", title: "Orders to ship", body: "Customer orders with vials. Open one to see what to pack and where it goes." },
+  { target: "nav:/inventory", path: "/inventory", title: "Inventory", body: "Each store's stock. If a count does not match the shelf, open the item and press Report mismatch." },
+  { target: "bell", title: "Notifications", body: "New orders show here. Press ? any time to see this tour again." },
 ];
 const ADMIN: Step[] = [
-  { title: "1. Home", body: "Home shows orders to pack, orders on hold and the stores that need attention. Orders over credit wait for your approval." },
-  { title: "2. Money", body: "Record top-ups under Top-up requests with the base amount, not the fee. Statements and the ledger show what each store owes." },
-  { title: "3. Warehouses", body: "Under Warehouses, GP holds vials and Ashton holds pens and kits. On the Ashton page confirm each Wise payment, then restock what was sold." },
-  { title: "4. Catalog and users", body: "Catalog sets products and prices. Users manages logins and what each warehouse login can see." },
+  { title: "Welcome", body: "A short walk through the admin tools. Press Next, or Skip any time." },
+  { target: "nav:/overview", path: "/overview", title: "Home", body: "Orders to pack, orders on hold and the stores that need attention. Orders over credit wait here for your approval." },
+  { target: "nav:/fulfillment", path: "/fulfillment", title: "Orders to ship", body: "Every customer order and where it stands." },
+  { target: "nav:/warehouse/gp", path: "/warehouse/gp", title: "GP warehouse", body: "Vials: orders waiting, shipped, and what is in stock." },
+  { target: "nav:/warehouse/ashton", path: "/warehouse/ashton", title: "Ashton warehouse", body: "Pens and kits. When Ashton pays by Wise, confirm the money here with Money received, then restock what was sold." },
+  { target: "bell", title: "Notifications", body: "New orders, top-up requests and Ashton sales show here. Press ? any time to see this tour again." },
+];
+const PARTNER = (home: string): Step[] => [
+  { title: "Welcome", body: "A short walk through your store. Press Next, or Skip any time." },
+  { target: "nav:" + home + "/dashboard", path: home + "/dashboard", title: "Dashboard", body: "Your deposit, your stock and your orders in one place. Add funds here when your balance runs low. You can owe up to $10,000 at most." },
+  { target: "stock-panel", path: home + "/dashboard", title: "Your stock", body: "What you hold. Out and Low items come first, press Reorder to buy more." },
+  { target: "add-order", path: home + "/dashboard", title: "Add a customer order", body: "Pick the customer and the products from your stock. The order ships and you get the tracking number when it leaves." },
+  { target: "nav:" + home + "/inventory", path: home + "/inventory", title: "Inventory", body: "Buy stock at wholesale with Add inventory. Changed your mind? Press Undo purchase within 24 hours, if the units are still unused." },
+  { target: "nav:" + home + "/orders", path: home + "/orders", title: "Orders", body: "Every customer order with its status and tracking." },
+  { target: "bell", title: "Notifications", body: "Shipping updates and messages show here. Press ? any time to see this tour again." },
 ];
 
-/** A "?" button next to the bell that opens a small step-by-step guide for the signed-in role. */
-export function HowItWorks({ role, kind }: { role: string; kind?: string | null }) {
-  const [open, setOpen] = useState(false);
-  const [i, setI] = useState(0);
-  const steps = role === "ADMIN" ? ADMIN : role === "FULFILLMENT" ? (kind === "pen" ? PEN : VIAL) : PARTNER;
-  const step = steps[i];
+const visible = (el: Element) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+const find = (t?: string) => (t ? [...document.querySelectorAll(`[data-tour="${t}"]`)].find(visible) : undefined);
+
+/** A "?" button next to the bell: a guided tour that lights up the real buttons and menus and moves between pages. */
+export function HowItWorks({ role, kind, home }: { role: string; kind?: string | null; home?: string }) {
+  const router = useRouter();
+  const path = usePathname();
+  const steps = role === "ADMIN" ? ADMIN : role === "FULFILLMENT" ? (kind === "pen" ? PEN : VIAL) : PARTNER(home ?? "");
+  const [i, setI] = useState<number | null>(null);
+  const [box, setBox] = useState<DOMRect | null>(null);
+  const timer = useRef<ReturnType<typeof setInterval> | null>(null);
+  const step = i === null ? null : steps[i];
+
+  const measure = useCallback(() => {
+    const el = find(step?.target);
+    setBox(el ? el.getBoundingClientRect() : null);
+  }, [step]);
+
+  // go to the step's page, then wait for its element (it may not exist: the card is then shown in the middle)
+  useEffect(() => {
+    if (!step) return;
+    if (step.path && path !== step.path) router.push(step.path);
+  }, [step, path, router]);
+  useLayoutEffect(() => {
+    if (!step) return;
+    let tries = 0;
+    const tick = () => {
+      const el = find(step.target);
+      if (el) { el.scrollIntoView({ block: "center", behavior: "instant" as ScrollBehavior }); measure(); }
+      if (el || ++tries > 12) { if (timer.current) clearInterval(timer.current); if (!el) setBox(null); }
+    };
+    setBox(null);
+    tick();
+    timer.current = setInterval(tick, 150);
+    const on = () => measure();
+    window.addEventListener("resize", on);
+    window.addEventListener("scroll", on, true);
+    return () => { if (timer.current) clearInterval(timer.current); window.removeEventListener("resize", on); window.removeEventListener("scroll", on, true); };
+  }, [step, path, measure]);
+
+  const last = i !== null && i === steps.length - 1;
+  const below = box ? box.bottom + 190 < window.innerHeight : true;
+  const w = typeof window === "undefined" ? 360 : window.innerWidth;
+  const cardStyle: React.CSSProperties = box && w >= 640
+    ? { position: "fixed", width: 340, left: Math.max(12, Math.min(box.left, w - 352)), ...(below ? { top: box.bottom + 12 } : { bottom: window.innerHeight - box.top + 12 }) }
+    : { position: "fixed", left: 12, right: 12, bottom: 12 };
   return (
     <>
-      <button className="btn h-10 w-10 shrink-0 px-0" aria-label="How it works" title="How it works" onClick={() => { setI(0); setOpen(true); }}><HelpCircle size={18} /></button>
-      {open && (
-        <div className="fixed inset-0 z-[60] flex items-end justify-center bg-black/40 sm:items-center sm:p-4" onMouseDown={() => setOpen(false)}>
-          <div role="dialog" aria-modal="true" aria-label="How it works" className="w-full max-w-md bg-white" onMouseDown={(e) => e.stopPropagation()}>
-            <div className="flex items-center justify-between border-b border-line px-4 py-3">
-              <h2 className="font-bold text-navy">How it works</h2>
-              <button className="btn h-11 w-11 px-0 sm:h-8 sm:w-8" aria-label="Close" onClick={() => setOpen(false)}><X size={16} /></button>
-            </div>
-            <div className="space-y-2 p-4 text-sm">
-              <h3 className="text-base font-bold text-navy">{step.title}</h3>
-              <p className="text-gray-700">{step.body}</p>
-              <div className="flex gap-1 pt-1" aria-hidden>{steps.map((_, n) => <span key={n} className={`h-1.5 flex-1 ${n <= i ? "bg-red" : "bg-line"}`} />)}</div>
-            </div>
-            <div className="flex gap-2 border-t border-line p-3">
-              <button className="btn min-h-11 flex-1 justify-center" disabled={i === 0} onClick={() => setI(i - 1)}>Back</button>
-              {i < steps.length - 1
-                ? <button className="btn-primary min-h-11 flex-1 justify-center" onClick={() => setI(i + 1)}>Next</button>
-                : <button className="btn-primary min-h-11 flex-1 justify-center" onClick={() => setOpen(false)}>Done</button>}
+      <button className="btn h-10 w-10 shrink-0 px-0" data-tour="help" aria-label="How it works" title="How it works" onClick={() => setI(0)}><HelpCircle size={18} /></button>
+      {step && (
+        <div className="fixed inset-0 z-[80]" role="dialog" aria-modal="true" aria-label="Guided tour">
+          {box ? (
+            <div aria-hidden className="pointer-events-none fixed border-2 border-red" style={{ left: box.left - 4, top: box.top - 4, width: box.width + 8, height: box.height + 8, boxShadow: "0 0 0 9999px rgba(15,23,42,0.55)" }} />
+          ) : <div aria-hidden className="fixed inset-0 bg-slate-900/55" />}
+          <div className="z-[81] border border-line border-t-4 border-t-red bg-white p-4 text-sm shadow-lg" style={box ? cardStyle : { position: "fixed", left: "50%", top: "50%", transform: "translate(-50%, -50%)", width: "min(380px, calc(100vw - 24px))" }}>
+            <div className="mb-1 flex items-center justify-between text-xs text-gray-500"><span>{i! + 1} of {steps.length}</span><button className="font-semibold text-navy underline" onClick={() => setI(null)}>Skip</button></div>
+            <h3 className="text-base font-bold text-navy">{step.title}</h3>
+            <p className="mt-1 text-gray-700">{step.body}</p>
+            <div className="mt-3 flex gap-2">
+              <button className="btn min-h-11 flex-1 justify-center" disabled={i === 0} onClick={() => setI(i! - 1)}>Back</button>
+              <button className="btn-primary min-h-11 flex-1 justify-center" onClick={() => (last ? setI(null) : setI(i! + 1))}>{last ? "Done" : "Next"}</button>
             </div>
           </div>
         </div>
