@@ -39,7 +39,7 @@ export function SellModal({ stores, feeCents }: { stores: Store[]; feeCents: num
               <button className="btn h-11 w-11 px-0 sm:h-8 sm:w-8" aria-label="Close" onClick={close}><X size={16} /></button>
             </div>
             {msg?.ok ? (
-              <p role="status" className="p-4 text-sm font-semibold text-navy">{msg.ok}</p>
+              <div role="status" className="space-y-2 p-4 text-sm"><p className="font-semibold text-navy">{msg.ok}</p><p className="text-gray-700">Your stock has gone down by what you took. The admin will check the Wise payment and restock. You can follow it under Your sales on the Stock page.</p></div>
             ) : !paying ? (
               <div className="space-y-3 p-4 text-sm">
                 <label className="block"><span className="label">Store</span>

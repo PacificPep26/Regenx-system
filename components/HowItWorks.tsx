@@ -12,6 +12,7 @@ const PEN: Step[] = [
   { title: "Welcome", body: "A short walk through everything you use. Press Next, or Skip any time." },
   { target: "nav:/inventory", path: "/inventory", title: "Stock", body: "Everything you hold right now. Items marked Low or Out need restocking, tell the admin." },
   { target: "sell", path: "/inventory", title: "Sell", body: "To take units for yourself: press Sell, pick products and quantities, pay the total by Wise, then press I have paid. Your stock goes down and the admin is told at once." },
+  { target: "my-sales", path: "/inventory", title: "After you pay", body: "Your stock goes down at once and the admin is told. Under Your sales you see Waiting for admin to confirm, then Payment confirmed once the admin has checked the Wise money. The admin then buys replacement stock, and it shows up under Incoming goods." },
   { target: "nav:/receiving", path: "/receiving", title: "Incoming goods", body: "A red number here means goods are on their way. Open it when a parcel arrives." },
   { target: "receive-form", path: "/receiving", title: "Count and confirm", body: "Count what arrived, fix the numbers if they differ, then press Mark received. The units are added to your stock." },
   { target: "nav:/fulfillment", path: "/fulfillment", title: "Orders", body: "Customer orders that contain pens or kits. Open one to see the customer and address. Press Order received when you start packing, then enter carrier and tracking number and press Ship." },
