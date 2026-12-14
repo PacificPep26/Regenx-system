@@ -29,9 +29,9 @@ const typeLabel = { all: "All", vial: "Vials", pen: "Pens & kits" };
 const statusLabel = { all: "All", out: "Out of stock", low: "Low stock", attention: "Needs attention" };
 const badge = (rank: number) => rank < 2 ? <span className={`border px-1.5 py-0.5 text-xs ${rank === 0 ? "border-red text-red" : "border-warn text-warn"}`}>{rank === 0 ? "Out" : "Low"}</span> : null;
 
-export function StoreStockList({ data, base, sp, stores, showValue, canReorder, canSetMinimum, canAdjust, canReport, toolbar, lockType }: {
+export function StoreStockList({ data, base, sp, stores, showValue, canReorder, canSetMinimum, canAdjust, canReport, toolbar, lockType, allLabel }: {
   data: Data; base: string; sp: SP; stores?: { slug: string; name: string }[]; showValue?: boolean;
-  canReorder?: boolean; canSetMinimum?: boolean; canAdjust?: boolean; canReport?: boolean; toolbar?: React.ReactNode; lockType?: boolean;
+  canReorder?: boolean; canSetMinimum?: boolean; canAdjust?: boolean; canReport?: boolean; toolbar?: React.ReactNode; lockType?: boolean; allLabel?: string;
 }) {
   const params = flat(sp);
   const href = (patch: Record<string, string | undefined>) => {
@@ -49,7 +49,7 @@ export function StoreStockList({ data, base, sp, stores, showValue, canReorder, 
         {!lockType && inventoryTypes.map((type) => <Link key={type} aria-current={data.type === type ? "page" : undefined}
           className={`btn ${data.type === type ? "border-navy bg-soft font-semibold" : ""}`} href={href({ ...changeFilter, type })}>{typeLabel[type]}</Link>)}
       </div>
-      {stores && <StoreLookup stores={stores} selected={data.store} />}
+      {stores && <StoreLookup stores={stores} selected={data.store} allLabel={allLabel} />}
       <FilterBar key={data.store ?? ""} clearOnFilter={["stock", "group", "detailPage", "fromPage"]} fields={[
         { type: "search", key: "q", placeholder: "Search name, strength or SKU…" },
         { type: "select", key: "status", label: "Stock status", options: inventoryStatuses.filter((s) => s !== "all").map((value) => ({ value, label: statusLabel[value] })) },

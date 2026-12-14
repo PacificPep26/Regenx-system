@@ -9,7 +9,7 @@ import { storeLevels } from "@/lib/storeStock";
 import { warehouseStore, wholesalePrices } from "@/lib/warehouse";
 import { WISE_FEE_CENTS } from "@/lib/constants";
 import Link from "next/link";
-import type { SP } from "@/lib/query";
+import { str, type SP } from "@/lib/query";
 
 export default async function AllInventory({ searchParams }: { searchParams: Promise<SP> }) {
   const user = await requireOps("ADMIN", "FULFILLMENT");
@@ -17,8 +17,11 @@ export default async function AllInventory({ searchParams }: { searchParams: Pro
   if (pen) {
     const sp = { ...(await searchParams), type: "pen" };
     const w = await warehouseStore(db);
-    const [data, products] = await Promise.all([inventoryList(sp, w.id), db.product.findMany({ where: { active: true, ...penWhere }, orderBy: [{ name: "asc" }, { strength: "asc" }], select: { id: true, name: true, strength: true } })]);
-    const partners = await db.store.findMany({ where: { isWarehouse: false, inventoryMode: true }, orderBy: { name: "asc" }, select: { id: true, name: true } });
+    // no store picked: what the warehouse physically holds; a store picked: that store's own pens and kits kept here
+    const pickedSlug = str(sp, "store");
+    const picked = pickedSlug ? await db.store.findFirst({ where: { slug: pickedSlug, isWarehouse: false }, select: { id: true } }) : null;
+    const [data, products] = await Promise.all([picked ? inventoryList(sp) : inventoryList({ ...sp, store: undefined }, w.id), db.product.findMany({ where: { active: true, ...penWhere }, orderBy: [{ name: "asc" }, { strength: "asc" }], select: { id: true, name: true, strength: true } })]);
+    const partners = await db.store.findMany({ where: { isWarehouse: false, inventoryMode: true }, orderBy: { name: "asc" }, select: { id: true, name: true, slug: true } });
     const mine = await storeLevels(db, w.id, products.map((p) => p.id)); // what the warehouse really holds caps what it can take
     const stores = await Promise.all(partners.map(async (s) => {
       const [lv, prices] = await Promise.all([storeLevels(db, s.id, products.map((p) => p.id)), wholesalePrices(db, products.map((p) => p.id), s.id)]);
@@ -29,7 +32,7 @@ export default async function AllInventory({ searchParams }: { searchParams: Pro
     return (
       <div className="space-y-4">
         <PageHeader title="Stock" actions={<div className="flex flex-wrap gap-2"><Link href="/receiving" className="btn">Incoming goods</Link><span data-tour="sell" className="inline-flex"><SellModal stores={stores} feeCents={WISE_FEE_CENTS} /></span></div>} />
-        <StoreStockList data={data} base="/inventory" sp={sp} lockType />
+        <StoreStockList data={data} base="/inventory" sp={sp} lockType stores={partners} allLabel="Everything in my warehouse" />
         {mySales.length > 0 && (
           <section data-tour="my-sales">
             <h2 className="label mb-2">Your sales</h2>
