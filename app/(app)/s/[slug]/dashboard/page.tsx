@@ -139,7 +139,7 @@ export default async function StoreDashboard({ params, searchParams }: { params:
                 {canEdit && (
                   <div className="flex w-full gap-2 sm:w-auto">
                     {store.inventoryMode && <AddInventoryPanel storeId={store.id} slug={slug} discountBps={firstBps} creditCents={bal.CREDIT} icon={false} label="+ Add inventory" className="btn h-9 flex-1 justify-center px-2 text-xs sm:h-10 sm:flex-none sm:px-4 sm:text-sm" />}
-                    <Link href={`${base}/orders/new`} className="btn-primary h-9 flex-1 justify-center px-2 text-xs sm:h-10 sm:flex-none sm:px-4 sm:text-sm">+ Add order</Link>
+                    <Link href={`${base}/orders/new`} className="btn-primary h-9 flex-1 justify-center px-2 text-xs sm:h-10 sm:flex-none sm:px-4 sm:text-sm">+ Add customer order</Link>
                   </div>
                 )}
               </div>
@@ -149,31 +149,31 @@ export default async function StoreDashboard({ params, searchParams }: { params:
               {(replenish > 0 || bal.OUTSTANDING > 0 || bal.SHIPPING > 0) && (
                 <div className="mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 text-xs sm:text-sm">
                   <span className="min-w-0">
-                    {replenish > 0 && <><b><Money cents={replenish} /></b> to restore your deposit by {fmtDate(dueDate)}</>}
-                    {bal.SHIPPING > 0 && <Link href={`${base}/ledger`} className="ml-2 border border-red px-1.5 py-0.5 text-[11px] font-semibold text-red">Shipping due <Money cents={bal.SHIPPING} /></Link>}
+                    {replenish > 0 && <>Add <b><Money cents={replenish} /></b> by {fmtDate(dueDate)} to get back to <Money cents={store.requiredBalanceCents} /></>}
+                    {bal.SHIPPING > 0 && <Link href={`${base}/ledger`} className="ml-2 border border-red px-1.5 py-0.5 text-[11px] font-semibold text-red">Shipping to pay <Money cents={bal.SHIPPING} /></Link>}
                   </span>
                   {user.role === "PARTNER_OWNER" && <TopUpButton className="h-8 px-2 text-xs" storeId={store.id} storeName={store.name} suggested={replenish} pending={topUpPending} request={openTopUp} />}
                 </div>
               )}
               <dl className="mt-3 grid grid-cols-2 gap-3 text-sm sm:grid-cols-3">
-                {store.inventoryMode && <Fact label="Inventory" tone="line">{invUnits}u · <Money cents={invValue} /></Fact>}
-                <Fact label="Goods / week" tone="line"><Money cents={weekGoods} /></Fact>
-                <Fact label="Shipping / week" tone="line"><Money cents={weekShipping} /></Fact>
+                {store.inventoryMode && <Fact label="Your stock" tone="line">{invUnits} items · <Money cents={invValue} /></Fact>}
+                <Fact label="Goods this week" tone="line"><Money cents={weekGoods} /></Fact>
+                <Fact label="Shipping this week" tone="line"><Money cents={weekShipping} /></Fact>
               </dl>
             </>
           )}
-          {!canSeeMoney && canEdit && <Link href={`${base}/orders/new`} className="btn-primary mb-3">+ Add order</Link>}
+          {!canSeeMoney && canEdit && <Link href={`${base}/orders/new`} className="btn-primary mb-3">+ Add customer order</Link>}
           {(outCount > 0 || lowCount > 0 || heldInv > 0 || (canSeeMoney && bal.OUTSTANDING > 0)) && (
             <ul className={`space-y-1 text-sm ${canSeeMoney ? "mt-3 border-t border-line pt-3" : ""}`} aria-label="Needs attention">
               {(outCount > 0 || lowCount > 0) && (
                 <li><Link href={`${base}/inventory?status=attention`} className="flex items-center justify-between gap-2 border-l-4 border-red bg-red/5 px-2 py-1.5 hover:bg-hover">
-                  <span>{outCount > 0 && <b className="text-red">{outCount} out of stock</b>}{outCount > 0 && lowCount > 0 && " · "}{lowCount > 0 && <b className="text-warn">{lowCount} running low</b>}</span>
+                  <span>{outCount > 0 && <b className="text-red">{outCount} out of stock</b>}{outCount > 0 && lowCount > 0 && " · "}{lowCount > 0 && <b className="text-warn">{lowCount} low on stock</b>}</span>
                   <span className="text-xs text-navy">View →</span>
                 </Link></li>
               )}
               {canSeeMoney && bal.OUTSTANDING > 0 && (
                 <li><Link href={`${base}/ledger`} className="flex items-center justify-between gap-2 border-l-4 border-red bg-red/5 px-2 py-1.5 hover:bg-hover">
-                  <span><b className="text-red">You owe <Money cents={bal.OUTSTANDING} /></b> <span className="text-xs text-gray-600">on credit, limit <Money cents={INVENTORY_DEBT_LIMIT_CENTS} />. Add funds to clear it.</span></span><span className="text-xs text-navy">View →</span>
+                  <span><b className="text-red">You owe <Money cents={bal.OUTSTANDING} /></b> <span className="text-xs text-gray-600">Most you can owe is <Money cents={INVENTORY_DEBT_LIMIT_CENTS} />. Add funds to pay it off.</span></span><span className="text-xs text-navy">View →</span>
                 </Link></li>
               )}
               {heldInv > 0 && (
@@ -231,7 +231,7 @@ export default async function StoreDashboard({ params, searchParams }: { params:
       {/* 3. reference only: collapsed until asked for */}
       <details className="group panel" open={statsOpen}>
         <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-3 py-3 [&::-webkit-details-marker]:hidden">
-          <span className="font-semibold text-navy">Sales &amp; product stats</span>
+          <span className="font-semibold text-navy">Sales and products</span>
           <span className="flex items-center gap-2 text-xs text-gray-500">
             {canSeeMoney && <span className="hidden sm:inline">7d <b><Money cents={w7._sum.totalCents ?? 0} /></b> · 30d <b><Money cents={w30._sum.totalCents ?? 0} /></b> · </span>}
             {totalRows} products
@@ -247,11 +247,11 @@ export default async function StoreDashboard({ params, searchParams }: { params:
             </dl>
           )}
           <div>
-            <h2 className="label mb-2">Products · ordered / pending / shipped</h2>
+            <h2 className="label mb-2">Products sold</h2>
             <FilterBar
               fields={[
                 { type: "search", key: "q", placeholder: "Search product or SKU…" },
-                { type: "date", from: "from", to: "to", label: "Period (submitted)" },
+                { type: "date", from: "from", to: "to", label: "Date range" },
               ]}
             />
             {!rows.length ? (
@@ -261,9 +261,9 @@ export default async function StoreDashboard({ params, searchParams }: { params:
                 <ul className="divide-y divide-line border border-line md:hidden">
                   {pageRows.map((r) => (
                     <li key={r.id} className="px-3 py-2">
-                      <div className="truncate text-sm font-medium">{r.name} <span className="font-normal text-gray-500">{r.strength}</span></div>
+                      <div className="truncate text-sm font-medium"><b>{r.ordered}x</b> {r.name} <span className="font-normal text-gray-500">{r.strength}</span></div>
                       <div className="text-xs text-gray-600">
-                        ordered <b>{r.ordered}</b> · pending <b className={r.pending ? "text-warn" : ""}>{r.pending}</b> · shipped <b>{r.shipped}</b> · delivered <b className="text-ok">{r.delivered}</b>
+                        pending <b className={r.pending ? "text-warn" : ""}>{r.pending}</b> · shipped <b>{r.shipped}</b> · delivered <b className="text-ok">{r.delivered}</b>
                       </div>
                     </li>
                   ))}

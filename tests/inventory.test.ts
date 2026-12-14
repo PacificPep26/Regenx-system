@@ -100,7 +100,7 @@ run("store inventory, customer orders and top-ups (db)", async () => {
     expect((await bal()).credit).toBe(50_000);
   });
 
-  it("over credit is stocked at once while the debt stays within the $2,000 limit", async () => {
+  it("over credit is stocked at once while the debt stays within the $10,000 limit", async () => {
     const s2 = (await db.store.create({ data: { name: "D", slug: "debt", tier: "STARTER", requiredBalanceCents: 100_000, discountBps: 0, status: "ACTIVE", allowedRegions: ["US"], inventoryMode: true } })).id;
     await db.ledgerEntry.create({ data: { storeId: s2, bucket: "CREDIT", type: "DEPOSIT", amountCents: 5_000 } });
     await db.inventoryOrder.create({ data: { storeId: s2, number: 0, status: "RECEIVED", submittedAt: new Date() } });
@@ -114,19 +114,19 @@ run("store inventory, customer orders and top-ups (db)", async () => {
 
   it("inventory that would push the debt (goods + unpaid shipping) past the limit is rejected, nothing changes", async () => {
     await db.ledgerEntry.create({ data: { storeId, bucket: "CREDIT", type: "ADJUSTMENT", amountCents: -45_000 } }); // credit 5,000 -> $50
-    await db.ledgerEntry.create({ data: { storeId, bucket: "OUTSTANDING", type: "ADJUSTMENT", amountCents: 190_000 } }); // already owes $1,900
+    await db.ledgerEntry.create({ data: { storeId, bucket: "OUTSTANDING", type: "ADJUSTMENT", amountCents: 990_000 } }); // already owes $9,900
     const before = { bal: await bal(), stock: await stock() };
-    const id = await inv.createInventoryDraft(storeId, admin.id, { items: [{ productId: product, qty: 2 }] }); // $200 vs $50 -> would owe $2,050
+    const id = await inv.createInventoryDraft(storeId, admin.id, { items: [{ productId: product, qty: 2 }] }); // $200 vs $50 -> would owe $10,050
     await expect(inv.submitInventoryOrder(id, owner)).rejects.toThrow(/limit/);
     expect(await bal()).toEqual(before.bal);
     expect(await stock()).toEqual(before.stock);
     await db.ledgerEntry.create({ data: { storeId, bucket: "SHIPPING", type: "ADJUSTMENT", amountCents: 10_000 } }); // unpaid shipping counts too
-    const one = await inv.createInventoryDraft(storeId, admin.id, { items: [{ productId: product, qty: 1 }] }); // $100 vs $50 -> $1,900 + $100 + $50 > $2,000
+    const one = await inv.createInventoryDraft(storeId, admin.id, { items: [{ productId: product, qty: 1 }] }); // $100 vs $50 -> $9,900 + $100 + $50 > $10,000
     await expect(inv.submitInventoryOrder(one, owner)).rejects.toThrow(/limit/);
     await db.ledgerEntry.create({ data: { storeId, bucket: "SHIPPING", type: "ADJUSTMENT", amountCents: -10_000 } });
-    expect((await addInventory(1)).status).toBe("RECEIVED"); // owes $1,950, inside the limit
+    expect((await addInventory(1)).status).toBe("RECEIVED"); // owes $9,950, inside the limit
     expect(await stock()).toEqual({ onHand: before.stock.onHand + 1, reserved: 0 });
-    await db.ledgerEntry.create({ data: { storeId, bucket: "OUTSTANDING", type: "ADJUSTMENT", amountCents: -180_000 } }); // $150 owed
+    await db.ledgerEntry.create({ data: { storeId, bucket: "OUTSTANDING", type: "ADJUSTMENT", amountCents: -980_000 } }); // $150 owed
     expect((await addInventory(1)).status).toBe("RECEIVED"); // credit is 0 -> owes $250
     await db.ledgerEntry.create({ data: { storeId, bucket: "OUTSTANDING", type: "ADJUSTMENT", amountCents: -10_000 } }); // back to owing $150 for the next tests
   });

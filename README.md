@@ -17,7 +17,7 @@ Live: https://regenxsystem.up.railway.app (Railway, auto-deploys on push to `mai
 
 **What was built and the engineering behind it**
 - **Append-only money ledger.** All money is integer cents in an immutable `LedgerEntry` journal with three buckets (credit, outstanding debt, shipping). Balances are Postgres-trigger-maintained counters that tests assert equal the journal. Every money change locks the store row inside a transaction, so concurrent orders cannot overspend. Payments are allocated in a fixed order (debt, then shipping, then credit).
-- **Inventory model.** Stores buy inventory in boxes (10 vials) or kits at wholesale, from a prepaid deposit. Customer orders reserve, ship and release units from the store's own stock through an append-only stock journal. Debt is capped by a hard limit of $2,000 (goods plus unpaid shipping), enforced inside the transaction and covered by tests. The first inventory purchase gets a one-time discount.
+- **Inventory model.** Stores buy inventory in boxes (10 vials) or kits at wholesale, from a prepaid deposit. Customer orders reserve, ship and release units from the store's own stock through an append-only stock journal. Debt is capped by a hard limit of $10,000 (goods plus unpaid shipping), enforced inside the transaction and covered by tests. The first inventory purchase gets a one-time discount.
 - **Weekly statements.** A scheduled job closes the previous Monday to Sunday week in New York time, creates one idempotent statement per store, and marks unpaid past-due statements overdue, which limits new ordering.
 - **Fulfillment workflow.** Queue, SLA aging, pick list, packing, shipping with carrier, tracking and fee, per-unit GP earnings and payout requests, low-stock alerts.
 - **Top-up payments.** Stores request funds and get payment instructions in a modal: crypto (USDT, with wallet address and generated QR code) or Wise (payment link and QR), each with its own fee, plus a WhatsApp support button with a prefilled message. The waiting screen updates the instant an admin records the payment, through a server-sent events stream. The admin records the payment through the normal ledger flow.
@@ -62,7 +62,7 @@ Demo logins (change the passwords after first login):
 
 - Amounts are integer cents in an append-only `LedgerEntry` with three buckets: `CREDIT` (prepaid), `OUTSTANDING` (debt), `SHIPPING` (owed). Balance = sum of entries; `Store.creditCents/outstandingCents/shippingCents` are trigger-maintained caches, never written directly.
 - The store deposit is $10,000. Dashboard shows credit minus outstanding; restoring the deposit needs `required - credit + outstanding + shipping`.
-- Adding inventory charges the wholesale cost from credit first. The part above credit becomes outstanding and is stocked at once, as long as outstanding plus unpaid shipping stays within **$2,000**. Above that the order is rejected until the store adds funds.
+- Adding inventory charges the wholesale cost from credit first. The part above credit becomes outstanding and is stocked at once, as long as outstanding plus unpaid shipping stays within **$10,000**. Above that the order is rejected until the store adds funds.
 - A store's first inventory purchase gets a one-time 5% discount. Customer orders take units from the store's stock and are not charged for goods again.
 - Shipping is entered by GP when shipping, goes to the `SHIPPING` bucket and never reduces credit.
 - Payments are allocated: outstanding, then shipping, then credit.

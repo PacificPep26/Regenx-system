@@ -15,11 +15,11 @@ export function StoreBalanceStrip({ credit, required, outstanding, shipping }: {
   return (
     <div className="mb-3 grid grid-cols-3 border border-line bg-white text-sm print:hidden sm:flex sm:flex-wrap sm:gap-x-3 sm:gap-y-1">
       <span className={`flex flex-col border-l-4 px-2 py-1 sm:block ${credit < required * 0.3 ? "border-red" : "border-ok"}`}>
-        <span className="text-[10px] font-semibold uppercase tracking-wide text-gray-500">Credit</span> <b className="tabular-nums">{formatUSD(credit)}</b>
+        <span className="text-[10px] font-semibold uppercase tracking-wide text-gray-500">Balance</span> <b className="tabular-nums">{formatUSD(credit)}</b>
         <span className="hidden text-xs text-gray-400 sm:inline"> / {formatUSD(required)}</span>
       </span>
-      {chip("Outstanding", outstanding, outstanding > 0)}
-      {chip("Shipping due", shipping, shipping > 0)}
+      {chip("You owe", outstanding, outstanding > 0)}
+      {chip("Shipping to pay", shipping, shipping > 0)}
     </div>
   );
 }

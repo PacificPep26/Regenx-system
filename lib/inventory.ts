@@ -14,7 +14,7 @@ import { checkStoreLow } from "./storeStock";
 // outstanding and the order waits ON_HOLD for admin approval. Stock only becomes usable once GP marks it RECEIVED.
 
 /** A store may owe up to this much (outstanding) from inventory orders without the order being held for approval. */
-export const INVENTORY_DEBT_LIMIT_CENTS = 200_000;
+export const INVENTORY_DEBT_LIMIT_CENTS = 1_000_000;
 
 type Actor = { id: string; role: string };
 

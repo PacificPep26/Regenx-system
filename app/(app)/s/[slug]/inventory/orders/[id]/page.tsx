@@ -35,14 +35,7 @@ export default async function InventoryOrderPage({ params }: { params: Promise<{
       <InventoryActions id={o.id} status={o.status} role={user.role} />
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <section className="panel p-3 lg:col-span-2">
-          <div className="mb-2 flex justify-end gap-2"><CopyOrder text={o.items.map((i) => {
-            const kit = isPen(i.product.name);
-            const per = boxSize(i.product.name);
-            const boxed = !kit && i.qty % per === 0;
-            const qty = boxed ? i.qty / per : i.qty;
-            const unit = kit ? "kit" : boxed ? "box" : "vial";
-            return `${i.product.name} ${i.product.strength}\t${qty} ${unit}${qty !== 1 ? (unit === "box" ? "es" : "s") : ""}`;
-          }).join("\n")} /><a className="btn h-8 px-2 text-xs" href={`/api/store/${slug}/inventory/orders/${o.id}/export`}><Download size={14} /> Spreadsheet (CSV)</a></div>
+          <div className="mb-2 flex justify-end gap-2"><CopyOrder text={o.items.map((i) => `${i.qty}x ${i.product.name} ${i.product.strength}`.trim()).join("\n")} /><a className="btn h-8 px-2 text-xs" href={`/api/store/${slug}/inventory/orders/${o.id}/export`}><Download size={14} /> Spreadsheet (CSV)</a></div>
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead><tr className="border-b border-line text-left text-xs uppercase text-gray-500"><th className="py-1 pr-2 font-semibold">Product</th><th className="px-2 py-1 text-right font-semibold">Qty</th>{canSeePrices && <><th className="px-2 py-1 text-right font-semibold">Price</th><th className="py-1 pl-2 text-right font-semibold">Total</th></>}</tr></thead>

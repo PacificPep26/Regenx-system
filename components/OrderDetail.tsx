@@ -72,6 +72,7 @@ export function OrderDetail({ o, showMoney, customerHref, actions, showLedger, g
               row: <div className="flex flex-wrap items-start justify-between gap-2 text-sm">
                 <div className="min-w-0 flex-1 break-words">
                   <div className="font-semibold">{i.product.name} <span className="font-normal text-gray-600">{i.product.strength}</span></div>
+                  {operations && <div className="text-xs text-navy">Ships from {isPen(i.product.name) ? "Ashton" : "GP"}</div>}
                   {operations ? <div className="break-all text-xs text-gray-600">{i.product.sku}{i.product.sourceCode ? ` · ${i.product.sourceCode}` : ""}{i.product.upc ? ` · UPC ${i.product.upc}` : ""}</div>
                     : <details className="text-xs text-gray-600"><summary className="cursor-pointer">Product code</summary><span className="break-all">{i.product.sku}</span></details>}
                   {have != null && <div className={`mt-1 text-xs print:hidden ${short ? "font-bold text-red" : "text-gray-600"}`}>{have} on hand{short ? ` · Short ${i.qty - have}` : ""}</div>}

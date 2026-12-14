@@ -18,6 +18,7 @@ export default async function EditDraftPage({ params }: { params: Promise<{ slug
       <PageHeader title={`Edit draft #${o.number}`} />
       <OrderForm
         inventoryMode={store.inventoryMode}
+        stockOnly={!!store.stockSourceStoreId}
         storeId={store.id}
         slug={slug}
         lineProducts={lineProducts}

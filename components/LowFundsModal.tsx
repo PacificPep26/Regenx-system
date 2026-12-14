@@ -82,14 +82,14 @@ export function LowFundsModal(props: Props) {
         className="max-h-[90dvh] w-full max-w-md overflow-y-auto border border-line bg-white p-4 shadow-xl sm:p-5"
         onMouseDown={(event) => event.stopPropagation()}
       >
-        <h2 id="low-funds-title" className={`text-lg font-bold ${cutOff ? "text-red" : "text-navy"}`}>{cutOff ? CUT_OFF_MESSAGE : "Your account needs funds"}</h2>
+        <h2 id="low-funds-title" className={`text-lg font-bold ${cutOff ? "text-red" : "text-navy"}`}>{cutOff ? CUT_OFF_MESSAGE : "Please add funds"}</h2>
         <ul className="mt-3 space-y-2 text-sm">
-          <p className="mt-3 flex justify-between gap-4 text-sm"><span>To be back at your full deposit</span><b>{formatUSD(restoreCents)}</b></p>
-        {outstandingCents > 0 && <li className="flex justify-between gap-4"><span>Over-credit balance due</span><b>{formatUSD(outstandingCents)}</b></li>}
-          {shippingCents > 0 && <li className="flex justify-between gap-4"><span>Shipping due</span><b>{formatUSD(shippingCents)}</b></li>}
+          <p className="mt-3 flex justify-between gap-4 text-sm"><span>Add this to get back to your full deposit</span><b>{formatUSD(restoreCents)}</b></p>
+        {outstandingCents > 0 && <li className="flex justify-between gap-4"><span>You owe (over your balance)</span><b>{formatUSD(outstandingCents)}</b></li>}
+          {shippingCents > 0 && <li className="flex justify-between gap-4"><span>Shipping to pay</span><b>{formatUSD(shippingCents)}</b></li>}
         </ul>
-        {outstandingCents > 0 && <p className="mt-3 border-l-4 border-red bg-red/5 px-3 py-2 text-xs text-gray-700">Over-credit limit: {formatUSD(debtLimitCents)}.</p>}
-        {topUpPending && <p className="mt-3 text-sm font-semibold text-navy" role="status">Your top-up request is pending.</p>}
+        {outstandingCents > 0 && <p className="mt-3 border-l-4 border-red bg-red/5 px-3 py-2 text-xs text-gray-700">Most you can owe is {formatUSD(debtLimitCents)}.</p>}
+        {topUpPending && <p className="mt-3 text-sm font-semibold text-navy" role="status">Waiting for your payment to be confirmed.</p>}
         <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <button ref={laterRef} type="button" className="btn min-h-11 justify-center" onClick={close}>Later</button>
           {!topUpPending && <TopUpButton storeId={storeId} suggested={restoreCents} pending={false} className="btn-primary min-h-11 justify-center" />}

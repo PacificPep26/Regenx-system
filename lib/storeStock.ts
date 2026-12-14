@@ -32,10 +32,10 @@ export async function assertStoreStock(tx: Tx, storeId: string, items: Line[], f
 }
 
 /** Customer order approved: promise units from the store's own stock; throws a message when it is not enough. */
-export async function reserveStoreStock(tx: Tx, storeId: string, orderId: string, items: Line[], actorId: string | null, fail: (m: string) => Error) {
+export async function reserveStoreStock(tx: Tx, storeId: string, orderId: string, items: Line[], actorId: string | null, fail: (m: string) => Error, memo?: string) {
   await assertStoreStock(tx, storeId, items, fail);
   await tx.storeStockMovement.createMany({
-    data: items.map((i) => ({ storeId, productId: i.productId, type: "RESERVE" as const, reservedDelta: i.qty, orderId, createdById: actorId })),
+    data: items.map((i) => ({ storeId, productId: i.productId, type: "RESERVE" as const, reservedDelta: i.qty, orderId, memo, createdById: actorId })),
   });
   await checkStoreLow(tx, storeId, items.map((i) => i.productId));
 }
@@ -82,9 +82,9 @@ export async function checkStoreLow(tx: Tx, storeId: string, productIds: string[
 }
 
 /** Cancelled before shipping: give the reserved units back (no-op when nothing was reserved). */
-export async function releaseStoreStock(tx: Tx, storeId: string, orderId: string, actorId: string | null) {
+export async function releaseStoreStock(tx: Tx, storeId: string, orderId: string, actorId: string | null, memo?: string) {
   const held = await storeReserved(tx, orderId);
-  const data = [...held].filter(([, q]) => q > 0).map(([productId, q]) => ({ storeId, productId, type: "RELEASE" as const, reservedDelta: -q, orderId, createdById: actorId }));
+  const data = [...held].filter(([, q]) => q > 0).map(([productId, q]) => ({ storeId, productId, type: "RELEASE" as const, reservedDelta: -q, orderId, memo, createdById: actorId }));
   if (data.length) {
     await tx.storeStockMovement.createMany({ data });
     await checkStoreLow(tx, storeId, data.map((d) => d.productId));
@@ -92,10 +92,28 @@ export async function releaseStoreStock(tx: Tx, storeId: string, orderId: string
 }
 
 /** Shipping: take the reserved units out of the store's stock. */
-export async function shipStoreStock(tx: Tx, storeId: string, orderId: string, actorId: string | null) {
+export async function shipStoreStock(tx: Tx, storeId: string, orderId: string, actorId: string | null, memo?: string) {
   const held = await storeReserved(tx, orderId);
   const items = await tx.orderItem.findMany({ where: { orderId } });
   await tx.storeStockMovement.createMany({
-    data: items.map((i) => ({ storeId, productId: i.productId, type: "SHIP" as const, onHandDelta: -i.qty, reservedDelta: -(held.get(i.productId) ?? 0), orderId, createdById: actorId })),
+    data: items.map((i) => ({ storeId, productId: i.productId, type: "SHIP" as const, onHandDelta: -i.qty, reservedDelta: -(held.get(i.productId) ?? 0), orderId, memo, createdById: actorId })),
+  });
+}
+
+/** Memo on the source store's journal when another store's order uses its stock. */
+export const sourceMemo = (orderNumber: number) => `Used for RegenX order #${orderNumber}`;
+
+/** A store sold from ANOTHER store's stock: tell the admin right away so the source stock can be topped up. */
+export async function notifySourceSale(tx: Tx, seller: { name: string }, sourceId: string, orderNumber: number | null, items: Line[]) {
+  const source = await tx.store.findUniqueOrThrow({ where: { id: sourceId }, select: { name: true, slug: true } });
+  const levels = await storeLevels(tx, sourceId, items.map((i) => i.productId));
+  const lines = items.map((i) => `${i.qty}x ${i.product.name} ${i.product.strength}`.trim());
+  const left = items.map((i) => `${i.product.name} ${i.product.strength}: ${levels.get(i.productId)?.available ?? 0} left`.trim());
+  await notify(tx, {
+    audience: "ADMIN",
+    storeId: sourceId,
+    title: `${seller.name}${orderNumber ? ` #${orderNumber}` : ""} sold ${lines.slice(0, 2).join(", ")}${lines.length > 2 ? ` +${lines.length - 2} more` : ""} from ${source.name} stock`,
+    body: left.join("\n"),
+    link: `/inventory?store=${source.slug}`,
   });
 }

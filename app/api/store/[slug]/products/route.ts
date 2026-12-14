@@ -21,9 +21,9 @@ export async function GET(req: Request, ctx: { params: Promise<{ slug: string }>
   const page = Math.max(0, Math.floor(Number(url.searchParams.get("page"))) || 0);
   // inventory mode, customer order: only what the store has in its own stock
   const avail = new Map<string, number>();
-  const stockMode = url.searchParams.get("stock") === "1" && store.inventoryMode;
+  const stockMode = url.searchParams.get("stock") === "1" && (store.inventoryMode || !!store.stockSourceStoreId);
   if (stockMode) {
-    const rows = await db.$queryRaw<{ productId: string; a: number }[]>`SELECT "productId", ("onHand" - "reserved")::int AS a FROM "StoreStock" WHERE "storeId" = ${store.id} AND "onHand" - "reserved" > 0`;
+    const rows = await db.$queryRaw<{ productId: string; a: number }[]>`SELECT "productId", ("onHand" - "reserved")::int AS a FROM "StoreStock" WHERE "storeId" = ${store.stockSourceStoreId ?? store.id} AND "onHand" - "reserved" > 0`;
     for (const r of rows) avail.set(r.productId, r.a);
   }
   const base: Prisma.ProductWhereInput = { AND: [{ active: true, ...(store.allowRestricted ? {} : { restricted: false }), ...(stockMode ? { id: { in: [...avail.keys()] } } : {}) }, kindWhere(url.searchParams.get("kind"))] };

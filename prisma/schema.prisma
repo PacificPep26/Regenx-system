@@ -74,6 +74,8 @@ model Store {
   nextOrderNumber      Int             @default(1001)
   /// true: the store buys stock up front (InventoryOrder) and customer orders are filled from that stock
   inventoryMode        Boolean         @default(false)
+  /// when set, customer orders take their units from THIS store's stock (e.g. a partner selling from another store's inventory)
+  stockSourceStoreId   String?
   nextInventoryNumber  Int             @default(1)
   /// approved partner branding / labeling instructions shown to GP on the packing slip
   labelNotes           String?
@@ -110,6 +112,8 @@ model User {
   sessionVersion      Int      @default(0)
   active              Boolean  @default(true)
   role                Role
+  /// "pen": a warehouse login that only sees and packs pen/kit lines
+  itemKind            String?
   storeId             String?
   store               Store?   @relation(fields: [storeId], references: [id])
   createdAt           DateTime @default(now())

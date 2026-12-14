@@ -1,4 +1,6 @@
+import Link from "next/link";
 import { db } from "@/lib/db";
+import { penWhere } from "@/lib/productKind";
 import { requireRole } from "@/lib/auth";
 import { orderWhere, orderSort, SORT_OPTIONS } from "@/lib/orderQuery";
 import { pageOf, flat, str, type SP } from "@/lib/query";
@@ -21,18 +23,20 @@ export default async function FulfillmentPage({ searchParams }: { searchParams: 
   const where = orderWhere(sp.status ? sp : { ...sp, status: "APPROVED,PACKING" }, hours
     ? { status: { in: ["APPROVED", "PACKING"] }, approvedAt: { lte: new Date(Date.now() - hours * 3600_000) } }
     : { status: { in: flow as (typeof FLOW)[number][] } });
+  // a warehouse login that only handles pens/kits sees only orders that contain one
+  const scoped = u.itemKind === "pen" ? { AND: [where, { items: { some: { product: penWhere } } }] } : where;
   const board = str(sp, "view") === "board";
   const { page, skip, take } = pageOf(sp);
   const [rows, count, stores, views] = await Promise.all([
-    db.order.findMany({ where, orderBy: [orderSort(sp.sort ? sp : { ...sp, sort: "createdAt_asc" }), { id: "asc" }], select: orderSelect, skip: board ? 0 : skip, take: board ? 300 : take }),
-    db.order.count({ where }),
+    db.order.findMany({ where: scoped, orderBy: [orderSort(sp.sort ? sp : { ...sp, sort: "createdAt_asc" }), { id: "asc" }], select: orderSelect, skip: board ? 0 : skip, take: board ? 300 : take }),
+    db.order.count({ where: scoped }),
     db.store.findMany({ orderBy: { name: "asc" }, select: { slug: true, name: true } }),
     viewsFor(u.id, "fulfillment"),
   ]);
   const href = (o: OrderRow) => o.status === "ON_HOLD" && o.store ? `/s/${o.store.slug}/orders/${o.id}` : `/fulfillment/${o.id}`;
   return (
     <div>
-      <PageHeader title="Fulfillment" />
+      <PageHeader title="Fulfillment" actions={u.itemKind === "pen" ? <Link href="/sell" className="btn-primary">Sell pens</Link> : undefined} />
       <FilterBar
         database="fulfillment"
         views={views}

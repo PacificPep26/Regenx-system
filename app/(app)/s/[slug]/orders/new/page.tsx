@@ -15,6 +15,7 @@ export default async function NewOrderPage({ params }: { params: Promise<{ slug:
       <PageHeader title="Add order" />
       <OrderForm
         inventoryMode={store.inventoryMode}
+        stockOnly={!!store.stockSourceStoreId}
         storeId={store.id}
         slug={slug}
         hasCustomers={hasCustomers}

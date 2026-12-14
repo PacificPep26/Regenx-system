@@ -8,17 +8,23 @@ import { PrintButton } from "@/components/PrintButton";
 import { stockLevels, emptyLevel } from "@/lib/stock";
 import { storeLevels, storeReserved } from "@/lib/storeStock";
 import { db } from "@/lib/db";
+import { isPen } from "@/lib/productKind";
 
 export default async function FulfillmentOrder({ params }: { params: Promise<{ id: string }> }) {
   const u = await requireRole("ADMIN", "FULFILLMENT");
   const { id } = await params;
   const o = await loadOrder(id);
   if (!o || o.status === "DRAFT" || o.status === "ON_HOLD") notFound();
+  if (u.itemKind === "pen") {
+    o.items = o.items.filter((i) => isPen(i.product.name));
+    if (!o.items.length) notFound();
+  }
   const lv = await stockLevels(o.items.map((i) => i.productId));
   // inventory mode: the units come from this store's own stock at GP, so that is the stock GP has to check
   // (an order approved before the store switched to inventory mode has no reservation there and ships from the old stock)
-  const fromStoreStock = o.store.inventoryMode && (await storeReserved(db, o.id)).size > 0;
-  const inv = fromStoreStock || (o.store.inventoryMode && o.status === "SHIPPED") ? await storeLevels(db, o.storeId, o.items.map((i) => i.productId)) : null;
+  const ownsStock = o.store.inventoryMode || !!o.store.stockSourceStoreId;
+  const fromStoreStock = ownsStock && (await storeReserved(db, o.id)).size > 0;
+  const inv = fromStoreStock || (ownsStock && o.status === "SHIPPED") ? await storeLevels(db, o.store.stockSourceStoreId ?? o.storeId, o.items.map((i) => i.productId)) : null;
   const open = o.status !== "SHIPPED" && o.status !== "DELIVERED" && o.status !== "CANCELLED";
   const invBlocked = !!inv && open && o.items.some((i) => (inv.get(i.productId)?.onHand ?? 0) < i.qty);
   const check = o.items.map((i) => ({ i, l: lv.get(i.productId) ?? emptyLevel })).filter(({ i }) => i.product.trackStock);
