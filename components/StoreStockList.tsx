@@ -29,9 +29,9 @@ const typeLabel = { all: "All", vial: "Vials", pen: "Pens & kits" };
 const statusLabel = { all: "All", out: "Out of stock", low: "Low stock", attention: "Needs attention" };
 const badge = (rank: number) => rank < 2 ? <span className={`border px-1.5 py-0.5 text-xs ${rank === 0 ? "border-red text-red" : "border-warn text-warn"}`}>{rank === 0 ? "Out" : "Low"}</span> : null;
 
-export function StoreStockList({ data, base, sp, stores, showValue, canReorder, canSetMinimum, canAdjust, canReport, toolbar }: {
+export function StoreStockList({ data, base, sp, stores, showValue, canReorder, canSetMinimum, canAdjust, canReport, toolbar, lockType }: {
   data: Data; base: string; sp: SP; stores?: { slug: string; name: string }[]; showValue?: boolean;
-  canReorder?: boolean; canSetMinimum?: boolean; canAdjust?: boolean; canReport?: boolean; toolbar?: React.ReactNode;
+  canReorder?: boolean; canSetMinimum?: boolean; canAdjust?: boolean; canReport?: boolean; toolbar?: React.ReactNode; lockType?: boolean;
 }) {
   const params = flat(sp);
   const href = (patch: Record<string, string | undefined>) => {
@@ -46,7 +46,7 @@ export function StoreStockList({ data, base, sp, stores, showValue, canReorder, 
       <InventoryNumbers stats={data.stats} showValue={showValue} acrossStores={!!stores} />
       {toolbar}
       <div className="flex flex-wrap gap-2">
-        {inventoryTypes.map((type) => <Link key={type} aria-current={data.type === type ? "page" : undefined}
+        {!lockType && inventoryTypes.map((type) => <Link key={type} aria-current={data.type === type ? "page" : undefined}
           className={`btn ${data.type === type ? "border-navy bg-soft font-semibold" : ""}`} href={href({ ...changeFilter, type })}>{typeLabel[type]}</Link>)}
       </div>
       {stores && <StoreLookup stores={stores} selected={data.store} />}
