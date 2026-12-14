@@ -75,6 +75,15 @@ run("store inventory, customer orders and top-ups (db)", async () => {
     expect(await db.ledgerEntry.count({ where: { storeId, inventoryOrderId: id, type: "ORDER_DEBIT" } })).toBe(1);
     expect(await stock()).toEqual({ onHand: 5, reserved: 0 });
     await expect(inv.submitInventoryOrder(id, owner)).rejects.toThrow(/draft/);
+  });
+
+  it("undoing a stocked purchase gives the money back and takes the units out, unless they are already used", async () => {
+    const before = await bal();
+    const had = (await stock()).onHand;
+    const { id } = await addInventory(2);
+    await inv.cancelInventoryOrder(id, owner);
+    expect((await bal()).credit).toBe(before.credit);
+    expect((await stock()).onHand).toBe(had);
     await expect(inv.cancelInventoryOrder(id, owner)).rejects.toThrow(/Cannot cancel/);
   });
 

@@ -7,7 +7,7 @@ import { audit } from "./audit";
 import { notify } from "./notify";
 import { formatUSD } from "./money";
 import { lockStore, UserError } from "./orders";
-import { checkStoreLow } from "./storeStock";
+import { checkStoreLow, storeLevels } from "./storeStock";
 
 // Inventory orders: a store buys stock up front, GP keeps it for the store, customer orders are then filled from it.
 // Money works like a customer order used to: charged to prepaid credit at submit, the part above credit becomes
@@ -127,14 +127,19 @@ export function approveInventoryHold(id: string, actor: Actor) {
   });
 }
 
-/** A draft or a held order can be cancelled (what was charged is reversed). One already in stock is fixed with Adjust. */
+/** A draft, held or stocked order can be cancelled. A stocked one is undone only while all its units are still free in stock (what was charged is reversed). One already in stock is fixed with Adjust. */
 export function cancelInventoryOrder(id: string, actor: Actor, reason?: string) {
   return db.$transaction(async (tx) => {
     const head = await tx.inventoryOrder.findUniqueOrThrow({ where: { id }, select: { storeId: true } });
     await lockStore(tx, head.storeId);
-    const o = await tx.inventoryOrder.findUniqueOrThrow({ where: { id }, include: { store: true } });
-    const allowed: InventoryStatus[] = ["DRAFT", "ON_HOLD"];
+    const o = await tx.inventoryOrder.findUniqueOrThrow({ where: { id }, include: { store: true, items: true } });
+    const allowed: InventoryStatus[] = ["DRAFT", "ON_HOLD", "RECEIVED"];
     if (!allowed.includes(o.status)) throw new UserError(`Cannot cancel an inventory order that is ${o.status.toLowerCase().replace("_", " ")}.`);
+    if (o.status === "RECEIVED") {
+      const levels = await storeLevels(tx, o.storeId, o.items.map((i) => i.productId));
+      if (o.items.some((i) => (levels.get(i.productId)?.available ?? 0) < i.qty)) throw new UserError("Some of these units were already used or are reserved for customer orders, so this purchase cannot be undone.");
+      await tx.storeStockMovement.createMany({ data: o.items.map((i) => ({ storeId: o.storeId, productId: i.productId, type: "ADJUST" as const, onHandDelta: -i.qty, inventoryOrderId: id, memo: `Undo inventory #${o.number}`, createdById: actor.id })) });
+    }
     if (o.status !== "DRAFT")
       for (const e of refundEntries(o)) await tx.ledgerEntry.create({ data: { storeId: o.storeId, ...e, inventoryOrderId: id, createdById: actor.id, memo: `Cancel inventory #${o.number}` } });
     await tx.inventoryOrder.update({ where: { id }, data: { status: "CANCELLED", cancelledAt: new Date(), notes: reason ? `${o.notes ?? ""}\nCancelled: ${reason}`.trim() : o.notes } });

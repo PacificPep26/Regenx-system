@@ -17,7 +17,7 @@ export function InventoryActions({ id, status, role, compact }: { id: string; st
       setMsg(r);
       if (!r?.error) router.refresh();
     });
-  const canCancel = status === "DRAFT" || status === "ON_HOLD";
+  const canCancel = status === "DRAFT" || status === "ON_HOLD" || status === "RECEIVED";
   return (
     <div className="space-y-2">
       {dialog}
@@ -29,11 +29,11 @@ export function InventoryActions({ id, status, role, compact }: { id: string; st
             className="btn-danger"
             disabled={pending}
             onClick={async () => {
-              const reason = await prompt({ title: "Cancel inventory order", message: "Anything charged for this inventory order will be reversed.", input: { label: "Reason (optional)", multiline: true }, confirmLabel: "Cancel order", danger: true });
+              const reason = await prompt({ title: "Undo this purchase", message: "Anything charged for this inventory order will be given back. The units come out of your stock again. Only possible while none of them are used.", input: { label: "Reason (optional)", multiline: true }, confirmLabel: "Undo purchase", danger: true });
               if (reason !== null) act(() => cancelInventory(id, reason || undefined));
             }}
           >
-            Cancel
+            {status === "RECEIVED" ? "Undo purchase" : "Cancel"}
           </button>
         )}
       </div>
