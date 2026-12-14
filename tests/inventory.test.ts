@@ -85,6 +85,12 @@ run("store inventory, customer orders and top-ups (db)", async () => {
     expect((await bal()).credit).toBe(before.credit);
     expect((await stock()).onHand).toBe(had);
     await expect(inv.cancelInventoryOrder(id, owner)).rejects.toThrow(/Cannot cancel/);
+
+    const late = (await addInventory(1)).id;
+    await db.inventoryOrder.update({ where: { id: late }, data: { receivedAt: new Date(Date.now() - 25 * 3600 * 1000) } });
+    await expect(inv.cancelInventoryOrder(late, owner)).rejects.toThrow(/24 hours/);
+    await db.inventoryOrder.update({ where: { id: late }, data: { receivedAt: new Date() } });
+    await inv.cancelInventoryOrder(late, owner); // leave the store as it was
   });
 
   it("a customer order takes units from the store's stock and does not charge the goods again", async () => {

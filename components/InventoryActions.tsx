@@ -6,7 +6,7 @@ import { submitInventory, cancelInventory, approveInventory } from "@/app/action
 import { useDialog } from "./Dialog";
 
 /** Buttons for one inventory order, by status and role. `compact` is the small form used inside lists. */
-export function InventoryActions({ id, status, role, compact }: { id: string; status: string; role: string; compact?: boolean }) {
+export function InventoryActions({ id, status, role, compact, undoable = true }: { id: string; status: string; role: string; compact?: boolean; undoable?: boolean }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [msg, setMsg] = useState<{ error?: string; ok?: string }>();
@@ -17,7 +17,7 @@ export function InventoryActions({ id, status, role, compact }: { id: string; st
       setMsg(r);
       if (!r?.error) router.refresh();
     });
-  const canCancel = status === "DRAFT" || status === "ON_HOLD" || status === "RECEIVED";
+  const canCancel = status === "DRAFT" || status === "ON_HOLD" || (status === "RECEIVED" && undoable);
   return (
     <div className="space-y-2">
       {dialog}

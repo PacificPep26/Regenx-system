@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { boxSize, isPen } from "@/lib/productKind";
 import { db } from "@/lib/db";
 import { requireStore } from "@/lib/auth";
+import { UNDO_WINDOW_MS } from "@/lib/inventory";
 import { InventoryActions } from "@/components/InventoryActions";
 import { TopUpButton } from "@/components/TopUpButton";
 import { invBadge } from "@/lib/inventoryLabels";
@@ -32,7 +33,7 @@ export default async function InventoryOrderPage({ params }: { params: Promise<{
           {user.role === "PARTNER_OWNER" && <TopUpButton storeId={store.id} storeName={store.name} suggested={o.overageCents} pending={!!openTopUp} request={openTopUp} />}
         </div>
       )}
-      <InventoryActions id={o.id} status={o.status} role={user.role} />
+      <InventoryActions id={o.id} status={o.status} role={user.role} undoable={Date.now() - (o.receivedAt ?? o.createdAt).getTime() <= UNDO_WINDOW_MS} />
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <section className="panel p-3 lg:col-span-2">
           <div className="mb-2 flex justify-end gap-2"><CopyOrder text={o.items.map((i) => `${i.qty}x ${i.product.name} ${i.product.strength}`.trim()).join("\n")} /><a className="btn h-8 px-2 text-xs" href={`/api/store/${slug}/inventory/orders/${o.id}/export`}><Download size={14} /> Spreadsheet (CSV)</a></div>

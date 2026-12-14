@@ -18,6 +18,8 @@ export const INVENTORY_DEBT_LIMIT_CENTS = 1_000_000;
 
 type Actor = { id: string; role: string };
 
+/** A stocked purchase can be undone for this long after it went into stock. */
+export const UNDO_WINDOW_MS = 24 * 3600 * 1000;
 export const INVENTORY_STATUSES = ["DRAFT", "ON_HOLD", "APPROVED", "RECEIVED", "CANCELLED"] as const;
 
 /** Creates a DRAFT inventory order (each product once). Returns its id. */
@@ -136,6 +138,7 @@ export function cancelInventoryOrder(id: string, actor: Actor, reason?: string) 
     const allowed: InventoryStatus[] = ["DRAFT", "ON_HOLD", "RECEIVED"];
     if (!allowed.includes(o.status)) throw new UserError(`Cannot cancel an inventory order that is ${o.status.toLowerCase().replace("_", " ")}.`);
     if (o.status === "RECEIVED") {
+      if (Date.now() - (o.receivedAt ?? o.createdAt).getTime() > UNDO_WINDOW_MS) throw new UserError("A purchase can only be undone within 24 hours.");
       const levels = await storeLevels(tx, o.storeId, o.items.map((i) => i.productId));
       if (o.items.some((i) => (levels.get(i.productId)?.available ?? 0) < i.qty)) throw new UserError("Some of these units were already used or are reserved for customer orders, so this purchase cannot be undone.");
       await tx.storeStockMovement.createMany({ data: o.items.map((i) => ({ storeId: o.storeId, productId: i.productId, type: "ADJUST" as const, onHandDelta: -i.qty, inventoryOrderId: id, memo: `Undo inventory #${o.number}`, createdById: actor.id })) });
