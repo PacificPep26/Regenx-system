@@ -33,11 +33,11 @@ export default async function AllInventory({ searchParams }: { searchParams: Pro
         <PageHeader title="Stock" actions={<div className="flex flex-wrap gap-2"><Link href="/receiving" className="btn">Incoming goods</Link><span data-tour="sell" className="inline-flex"><SellModal stores={stores} feeCents={WISE_FEE_CENTS} /></span></div>} />
         <div className="space-y-4">
           {pickedSlug && <Link href="/inventory" className="inline-flex min-h-9 items-center text-sm font-semibold text-navy underline">Showing one store · Show all stores</Link>}
-          {[...new Set(rows.map((r) => r.store.name))].map((name) => (
+          {[...new Set(rows.filter((r) => (mine.get(r.productId)?.available ?? 0) > 0).map((r) => r.store.name))].map((name) => (
             <section key={name}>
               <h2 className="label mb-2">{name}</h2>
               <ul className="divide-y divide-line border border-line">
-                {rows.filter((r) => r.store.name === name).map((r) => { const avail = r.onHand - r.reserved; return (
+                {rows.filter((r) => r.store.name === name && (mine.get(r.productId)?.available ?? 0) > 0).map((r) => { const avail = Math.min(r.onHand - r.reserved, mine.get(r.productId)?.available ?? 0); return (
                   <li key={r.storeId + r.productId} className="flex items-center justify-between gap-3 px-3 py-2 text-sm">
                     <span className="min-w-0 break-words"><b className="text-navy">{r.product.name}</b> <span className="text-gray-600">{r.product.strength}</span></span>
                     <span className="flex shrink-0 items-center gap-2">{avail <= 0 ? <span className="text-xs font-semibold text-red">Out</span> : avail <= 5 ? <span className="text-xs font-semibold text-warn">Low</span> : null}<b className="tabular-nums text-navy">{avail}</b></span>
@@ -45,7 +45,7 @@ export default async function AllInventory({ searchParams }: { searchParams: Pro
               </ul>
             </section>
           ))}
-          {!rows.length && <p className="border border-line px-3 py-6 text-center text-sm text-gray-500">No goods for this store yet.</p>}
+          {!rows.some((r) => (mine.get(r.productId)?.available ?? 0) > 0) && <p className="border border-line px-3 py-6 text-center text-sm text-gray-500">Nothing received yet. Count incoming goods first.</p>}
         </div>
         {mySales.length > 0 && (
           <section data-tour="my-sales">
