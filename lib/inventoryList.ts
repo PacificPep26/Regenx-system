@@ -10,7 +10,7 @@ type Stats = { groups: number; skus: number; stores: number; onHand: number; res
 type Group = { key: string; name: string; strength: string; pen: boolean; skus: number; stores: number; onHand: number; reserved: number; rank: number };
 type Row = { productId: string; storeId: string; storeName: string; name: string; strength: string; sku: string; pen: boolean; onHand: number; reserved: number; reorderLevel: number; rank: number };
 
-export async function inventoryList(sp: SP, storeId?: string) {
+export async function inventoryList(sp: SP, storeId?: string, noWarehouse?: boolean) {
   const type = one(sp, "type", inventoryTypes) ?? "all";
   const status = one(sp, "status", inventoryStatuses) ?? (str(sp, "stock") === "low" ? "attention" : "all");
   const group = str(sp, "group");
@@ -19,7 +19,7 @@ export async function inventoryList(sp: SP, storeId?: string) {
   const listSize = 20;
   const { page: detailPage, take: detailSize, skip: detailSkip } = pageOf({ page: sp.detailPage }, 25);
   const like = q ? "%" + q.replace(/[!%_]/g, "!$&") + "%" : undefined;
-  const where = storeId ? Prisma.sql`AND s."storeId" = ${storeId}` : store ? Prisma.sql`AND st.slug = ${store}` : Prisma.empty;
+  const where = storeId ? Prisma.sql`AND s."storeId" = ${storeId}` : store ? Prisma.sql`AND st.slug = ${store}` : noWarehouse ? Prisma.sql`AND NOT st."isWarehouse"` : Prisma.empty;
   const cte = Prisma.sql`
     WITH stock AS (
       SELECT s."productId", s."storeId", st.name AS "storeName", p.name, p.strength, p.sku,
