@@ -36,9 +36,10 @@ export default async function Warehouse({ params }: { params: Promise<{ kind: st
       </div>
       <h2 className="label mb-2">{pen ? "Pens and kits in the Ashton warehouse" : "Vials in stock (Pure Peptide stock)"}</h2>
       <ul className="mb-4 divide-y divide-line border border-line">
-        {products.map((p) => (
+        {products.filter((p) => (levels.get(p.id)?.available ?? 0) > 0).map((p) => (
           <li key={p.id} className="flex justify-between px-3 py-1.5 text-sm"><span>{p.name} <span className="text-gray-600">{p.strength}</span></span><b>{levels.get(p.id)?.available ?? 0}</b></li>
         ))}
+        {!products.some((p) => (levels.get(p.id)?.available ?? 0) > 0) && <li className="px-3 py-3 text-sm text-gray-500">Nothing in stock.</li>}
       </ul>
       {pen && (
         <>

@@ -37,8 +37,15 @@ export function Nav({ role, kind = null, incoming = 0, userName, stores, totalSt
 
   useEffect(() => {
     let stop = false;
+    let ticks = 0;
+    const idle = () => {
+      const el = document.activeElement;
+      return !(el instanceof HTMLElement && el.matches("input, textarea, select, [contenteditable]")) && !document.querySelector('[role="dialog"]');
+    };
     const poll = async () => {
       if (document.visibilityState !== "visible") return;
+      // changes that raise no notification (a status flipped by someone else) still show up within ~30s
+      if (++ticks % 4 === 0 && idle()) router.refresh();
       try {
         const r = await fetch("/api/unread", { cache: "no-store" });
         if (!r.ok || stop) return;

@@ -117,6 +117,7 @@ export function confirmWarehouseSale(id: string, actor: Actor) {
     const s = await tx.warehouseSale.findUniqueOrThrow({ where: { id } });
     if (s.status !== "PAID_REPORTED") throw new UserError("Already handled.");
     await tx.warehouseSale.update({ where: { id }, data: { status: "CONFIRMED", confirmedAt: new Date() } });
+    await notify(tx, { audience: "FULFILLMENT", userId: s.createdById, kind: "pen", title: `Sale #${s.number} payment confirmed. Replacement goods are on the way.`, link: "/inventory" });
     await audit(tx, actor.id, "warehouse.sale_confirm", "WarehouseSale", id);
   });
 }
@@ -143,6 +144,7 @@ export function cancelWarehouseSale(id: string, actor: Actor) {
       data: s.items.map((i) => ({ storeId: w.id, productId: i.productId, type: "ADJUST" as const, onHandDelta: i.qty, memo: `Sale #${s.number} cancelled`, createdById: actor.id })),
     });
     await tx.warehouseSale.update({ where: { id }, data: { status: "CANCELLED", cancelledAt: new Date() } });
+    await notify(tx, { audience: "FULFILLMENT", userId: s.createdById, kind: "pen", title: `Sale #${s.number} was cancelled, the units are back in your stock.`, link: "/inventory" });
     await audit(tx, actor.id, "warehouse.sale_cancel", "WarehouseSale", id);
   });
 }
