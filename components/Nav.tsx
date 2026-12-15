@@ -240,10 +240,10 @@ export function Nav({ role, kind = null, incoming = 0, userName, stores, totalSt
                   const inStore = path.startsWith(base + "/") || path === base;
                   const fresh = live.newOrders?.[s.id] ?? s.newOrders;
                   return (
-                    <Link key={s.slug} href={`${base}/dashboard`} className={`flex items-center gap-2 border-l-4 py-2 pl-3 pr-3 text-sm ${inStore ? "border-red bg-soft font-semibold text-navy" : "border-transparent text-gray-700 hover:bg-hover"}`}>
-                      <span className={`h-2.5 w-2.5 shrink-0 ${DOT[s.health]}`} />
+                    <Link key={s.slug} href={penWarehouse ? `/inventory?store=${s.slug}` : `${base}/dashboard`} className={`flex items-center gap-2 border-l-4 py-2 pl-3 pr-3 text-sm ${inStore ? "border-red bg-soft font-semibold text-navy" : "border-transparent text-gray-700 hover:bg-hover"}`}>
+                      {!penWarehouse && <span className={`h-2.5 w-2.5 shrink-0 ${DOT[s.health]}`} />}
                       <span className="min-w-0 flex-1 truncate">{s.name}</span>
-                                            {fresh > 0 && (
+                                            {!penWarehouse && fresh > 0 && (
                         <span className="flex items-center gap-0.5 bg-red px-1.5 text-[11px] font-bold text-white" title={`${fresh} new order(s)`}>
                           <Bell size={10} strokeWidth={2.5} />
                           {fresh}

@@ -110,8 +110,14 @@ export function createWarehouseSale(items: { productId: string; qty: number }[],
 
 export function confirmWarehouseSale(id: string, actor: Actor) {
   return db.$transaction(async (tx) => {
-    const s = await tx.warehouseSale.findUniqueOrThrow({ where: { id } });
+    const w = await warehouseStore(tx);
+    await lockStore(tx, w.id);
+    const s = await tx.warehouseSale.findUniqueOrThrow({ where: { id }, include: { items: true } });
     if (s.status !== "PAID_REPORTED") throw new UserError("Already handled.");
+    // money arrived: the admin replaces what Ashton took, so the warehouse count goes back up
+    await tx.storeStockMovement.createMany({
+      data: s.items.map((i) => ({ storeId: w.id, productId: i.productId, type: "ADJUST" as const, onHandDelta: i.qty, memo: `Restocked, sale #${s.number} paid`, createdById: actor.id })),
+    });
     await tx.warehouseSale.update({ where: { id }, data: { status: "CONFIRMED", confirmedAt: new Date() } });
     await audit(tx, actor.id, "warehouse.sale_confirm", "WarehouseSale", id);
   });
