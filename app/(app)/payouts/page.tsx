@@ -15,6 +15,7 @@ export default async function Payouts({ searchParams }: { searchParams: Promise<
   const sp = await searchParams;
   const status = one(sp, "status", STATUSES);
   const [sum, rows] = await Promise.all([payoutSummary(), db.gpPayout.findMany({ where: { status }, orderBy: { requestedAt: "desc" }, take: 50 })]);
+  const names = new Map((await db.user.findMany({ where: { id: { in: rows.map((r) => r.requestedById) } }, select: { id: true, name: true } })).map((u) => [u.id, u.name]));
   return (
     <div className="space-y-4">
       <PageHeader title="GP payouts" />
@@ -32,7 +33,7 @@ export default async function Payouts({ searchParams }: { searchParams: Promise<
           {rows.map((p) => (
             <li key={p.id} className="space-y-2 p-3 text-sm">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span><b className="text-navy"><Money cents={p.amountCents} /></b> · requested {fmtDateTime(p.requestedAt)}{p.periodFrom ? ` · for ${p.periodFrom === p.periodTo ? p.periodFrom : `${p.periodFrom} → ${p.periodTo}`}` : ""}</span>
+                <span><b className="text-navy"><Money cents={p.amountCents} /></b> · {names.get(p.requestedById) ?? "?"} · requested {fmtDateTime(p.requestedAt)}{p.periodFrom ? ` · for ${p.periodFrom === p.periodTo ? p.periodFrom : `${p.periodFrom} → ${p.periodTo}`}` : ""}</span>
                 <Badge value={p.status} />
               </div>
               {p.status === "REQUESTED" ? (

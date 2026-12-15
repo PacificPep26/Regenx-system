@@ -1,6 +1,7 @@
 import { db } from "@/lib/db";
-import { requireRole } from "@/lib/auth";
+import { requireOps } from "@/lib/auth";
 import { dateRange, type SP } from "@/lib/query";
+import { scopeKind } from "@/lib/scope";
 import { earningsByDay, payoutSummary } from "@/lib/gpEarnings";
 import { FilterBar } from "@/components/FilterBar";
 import { RequestPayoutButton } from "@/components/PayoutButtons";
@@ -10,16 +11,18 @@ const DAY = 86400000;
 
 /** GP: what was earned each day, what was paid, and a request-payout button. */
 export default async function Earnings({ searchParams }: { searchParams: Promise<SP> }) {
-  const u = await requireRole("FULFILLMENT", "ADMIN");
+  const u = await requireOps("FULFILLMENT", "ADMIN");
   const sp = await searchParams;
   const r = dateRange(sp, "from", "to");
   const from = r?.gte ?? new Date(Date.now() - 30 * DAY);
   const to = r?.lt ?? new Date(Date.now() + DAY);
+  const kind = scopeKind(u);
+  const mine = u.role === "FULFILLMENT" ? u.id : undefined;
   const [days, sum, payouts, recent] = await Promise.all([
-    earningsByDay(from, to),
-    payoutSummary(),
-    db.gpPayout.findMany({ orderBy: { requestedAt: "desc" }, take: 20 }),
-    earningsByDay(new Date(Date.now() - 90 * DAY), new Date(Date.now() + DAY)), // days offered in the payout dialog
+    earningsByDay(from, to, kind),
+    payoutSummary(kind, mine),
+    db.gpPayout.findMany({ where: mine ? { requestedById: mine } : {}, orderBy: { requestedAt: "desc" }, take: 20 }),
+    earningsByDay(new Date(Date.now() - 90 * DAY), new Date(Date.now() + DAY), kind), // days offered in the payout dialog
   ]);
 
   // New York calendar days for the dialog presets

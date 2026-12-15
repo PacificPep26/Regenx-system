@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { requireRole } from "@/lib/auth";
+import { requireOps, requireRole } from "@/lib/auth";
 import { toCents } from "@/lib/money";
 import { UserError } from "@/lib/orders";
 import { requestPayout, resolvePayout } from "@/lib/gpEarnings";
@@ -22,7 +22,7 @@ async function run(fn: () => Promise<unknown>, ok: string): Promise<PayoutState>
 }
 
 export async function requestGpPayout(amount: string, from?: string, to?: string): Promise<PayoutState> {
-  const u = await requireRole("FULFILLMENT");
+  const u = await requireOps("FULFILLMENT");
   return run(async () => {
     let cents: number;
     try {

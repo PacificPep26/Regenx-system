@@ -78,7 +78,7 @@ export function Nav({ role, kind = null, incoming = 0, userName, stores, totalSt
   const penWarehouse = role === "FULFILLMENT" && kind === "pen"; // Ashton: its own stock, incoming goods and orders, nothing else
   const primary: Item[] =
     penWarehouse
-      ? [["/inventory", "Stock", Boxes], ["/receiving", "Incoming goods", Package], ["/fulfillment", "Orders", Truck]]
+      ? [["/inventory", "Stock", Boxes], ["/receiving", "Incoming goods", Package], ["/fulfillment", "Orders", Truck], ["/earnings", "Earnings", Wallet]]
       : role === "ADMIN"
       ? [["/overview", "Home", LayoutDashboard], ["/fulfillment", "Orders to ship", Truck], ["/reports", "Reports", BarChart3]]
       : role === "FULFILLMENT"
