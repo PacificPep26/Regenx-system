@@ -625,6 +625,8 @@ model WarehouseSaleItem {
   saleId         String
   sale           WarehouseSale @relation(fields: [saleId], references: [id], onDelete: Cascade)
   productId      String
+  /// the partner store whose goods this line takes (a sale can mix stores)
+  storeId        String?
   qty            Int
   unitPriceCents Int
 }

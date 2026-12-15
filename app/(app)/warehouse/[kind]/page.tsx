@@ -24,7 +24,7 @@ export default async function Warehouse({ params }: { params: Promise<{ kind: st
   ]);
   const levels = source ? await storeLevels(db, source.id, products.map((p) => p.id)) : new Map();
   const sales = pen ? await db.warehouseSale.findMany({ where: { status: { not: "CANCELLED" } }, orderBy: { createdAt: "desc" }, take: 20, include: { items: true } }) : [];
-  const storeNames = new Map((await db.store.findMany({ where: { id: { in: sales.flatMap((m) => (m.storeId ? [m.storeId] : [])) } }, select: { id: true, name: true } })).map((x) => [x.id, x.name]));
+  const storeNames = new Map((await db.store.findMany({ where: { id: { in: sales.flatMap((m) => [...(m.storeId ? [m.storeId] : []), ...m.items.flatMap((i) => (i.storeId ? [i.storeId] : []))]) } }, select: { id: true, name: true } })).map((x) => [x.id, x.name]));
   const byId = new Map(products.map((p) => [p.id, p]));
   return (
     <div className="max-w-3xl">
@@ -47,7 +47,7 @@ export default async function Warehouse({ params }: { params: Promise<{ kind: st
             <ul className="divide-y divide-line border border-line">
               {sales.map((m) => (
                 <li key={m.id} className="space-y-1 px-3 py-2 text-sm">
-                  <div className="flex items-center justify-between gap-2"><b>Sale #{m.number} · <Money cents={m.totalCents} />{m.storeId ? ` · ${storeNames.get(m.storeId) ?? ""}` : ""}</b><span className="text-xs text-gray-600">{fmtDate(m.createdAt)}</span></div>
+                  <div className="flex items-center justify-between gap-2"><b>Sale #{m.number} · <Money cents={m.totalCents} />{(() => { const ids = [...new Set([...(m.storeId ? [m.storeId] : []), ...m.items.flatMap((i) => (i.storeId ? [i.storeId] : []))])]; return ids.length ? ` · ${ids.map((x) => storeNames.get(x) ?? "").join(", ")}` : ""; })()}</b><span className="text-xs text-gray-600">{fmtDate(m.createdAt)}</span></div>
                   <div className="text-xs text-gray-700">{m.items.map((i) => `${i.qty}x ${byId.get(i.productId)?.name ?? ""} ${byId.get(i.productId)?.strength ?? ""}`.trim()).join(", ")}</div>
                   {m.status === "PAID_REPORTED" ? <SaleActions id={m.id} /> : <span className="text-xs font-semibold text-ok">Money received</span>}
                 </li>

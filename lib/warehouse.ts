@@ -72,24 +72,28 @@ export async function quote(items: { productId: string; qty: number }[]) {
 }
 
 /** The warehouse paid by Wise: units leave its stock at once and admin is told to confirm the money and restock. */
-export function createWarehouseSale(items: { productId: string; qty: number }[], actor: Actor, fromStoreId: string) {
+export function createWarehouseSale(items: { productId: string; qty: number; storeId?: string }[], actor: Actor, fromStoreId?: string) {
   return db.$transaction(async (tx) => {
     const w = await warehouseStore(tx);
     await lockStore(tx, w.id);
-    const from = await tx.store.findFirst({ where: { id: fromStoreId, isWarehouse: false }, select: { id: true, name: true, discountBps: true } });
-    if (!from) throw new UserError("Choose a store.");
-    const wanted = items.filter((i) => i.qty > 0);
+    const wanted = items.filter((i) => i.qty > 0).map((i) => ({ ...i, storeId: i.storeId ?? fromStoreId ?? "" }));
     if (!wanted.length) throw new UserError("Enter a quantity for at least one product.");
+    const from = await tx.store.findMany({ where: { id: { in: [...new Set(wanted.map((i) => i.storeId))] }, isWarehouse: false }, select: { id: true, name: true } });
+    if (wanted.some((i) => !from.some((f) => f.id === i.storeId))) throw new UserError("Choose a store.");
     const products = await tx.product.findMany({ where: { id: { in: wanted.map((i) => i.productId) }, active: true } });
     const lines = wanted.map((i) => ({ ...i, product: products.find((p) => p.id === i.productId)! }));
     if (lines.some((l) => !l.product || !isPen(l.product.name))) throw new UserError("Unknown product.");
-    await assertStoreStock(tx, w.id, lines, (m) => new UserError(m.replace(/ Order inventory first\.$/, "").replace("your inventory", "stock")));
-    const prices = await wholesalePrices(tx, lines.map((l) => l.productId), from.id);
-    const subtotalCents = lines.reduce((n, l) => n + (prices.get(l.productId) ?? 0) * l.qty, 0);
+    // the same product from two stores still comes out of one shelf
+    const perProduct = [...lines.reduce((m, l) => m.set(l.productId, (m.get(l.productId) ?? 0) + l.qty), new Map<string, number>())].map(([productId, qty]) => ({ productId, qty, product: products.find((p) => p.id === productId)! }));
+    await assertStoreStock(tx, w.id, perProduct, (m) => new UserError(m.replace(/ Order inventory first\.$/, "").replace("your inventory", "stock")));
+    const priceBy = new Map<string, Map<string, number>>();
+    for (const f of from) priceBy.set(f.id, await wholesalePrices(tx, lines.map((l) => l.productId), f.id));
+    const priceOf = (l: { productId: string; storeId: string }) => priceBy.get(l.storeId)?.get(l.productId) ?? 0;
+    const subtotalCents = lines.reduce((n, l) => n + priceOf(l) * l.qty, 0);
     const sale = await tx.warehouseSale.create({
       data: {
-        warehouseId: w.id, storeId: from.id, subtotalCents, feeCents: WISE_FEE_CENTS, totalCents: subtotalCents + WISE_FEE_CENTS, createdById: actor.id,
-        items: { create: lines.map((l) => ({ productId: l.productId, qty: l.qty, unitPriceCents: prices.get(l.productId) ?? 0 })) },
+        warehouseId: w.id, storeId: from.length === 1 ? from[0].id : null, subtotalCents, feeCents: WISE_FEE_CENTS, totalCents: subtotalCents + WISE_FEE_CENTS, createdById: actor.id,
+        items: { create: lines.map((l) => ({ productId: l.productId, storeId: l.storeId, qty: l.qty, unitPriceCents: priceOf(l) })) },
       },
     });
     await tx.storeStockMovement.createMany({
@@ -99,7 +103,7 @@ export function createWarehouseSale(items: { productId: string; qty: number }[],
     await notify(tx, {
       audience: "ADMIN",
       storeId: w.id,
-      title: `Ashton paid ${formatUSD(sale.totalCents)} for goods of ${from.name}: ${lines.slice(0, 2).map((l) => `${l.qty}x ${l.product.name} ${l.product.strength}`.trim()).join(", ")}${lines.length > 2 ? ` +${lines.length - 2} more` : ""}`,
+      title: `Ashton paid ${formatUSD(sale.totalCents)} for goods of ${from.map((f) => f.name).join(", ")}: ${lines.slice(0, 2).map((l) => `${l.qty}x ${l.product.name} ${l.product.strength}`.trim()).join(", ")}${lines.length > 2 ? ` +${lines.length - 2} more` : ""}`,
       body: lines.map((l) => `${l.product.name} ${l.product.strength}: ${levels.get(l.productId)?.available ?? 0} left at Ashton`).join("\n") + "\nConfirm the Wise payment and restock.",
       link: "/warehouse/ashton",
     });

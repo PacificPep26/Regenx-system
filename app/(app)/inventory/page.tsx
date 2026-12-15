@@ -24,7 +24,7 @@ export default async function AllInventory({ searchParams }: { searchParams: Pro
     const mine = await storeLevels(db, w.id, products.map((p) => p.id)); // what the warehouse really holds caps what it can take
     const stores = await Promise.all(partners.map(async (s) => {
       const [lv, prices] = await Promise.all([storeLevels(db, s.id, products.map((p) => p.id)), wholesalePrices(db, products.map((p) => p.id), s.id)]);
-      return { ...s, items: products.map((p) => ({ ...p, have: Math.min(lv.get(p.id)?.available ?? 0, mine.get(p.id)?.available ?? 0), priceCents: prices.get(p.id) ?? 0 })).filter((p) => p.have > 0) };
+      return { ...s, items: products.map((p) => ({ ...p, have: Math.min(lv.get(p.id)?.available ?? 0, mine.get(p.id)?.available ?? 0), wh: mine.get(p.id)?.available ?? 0, priceCents: prices.get(p.id) ?? 0 })).filter((p) => p.have > 0) };
     }));
     const mySales = await db.warehouseSale.findMany({ where: { warehouseId: w.id }, orderBy: { createdAt: "desc" }, take: 5, include: { items: true } });
     const names = new Map(products.map((p) => [p.id, `${p.name} ${p.strength}`]));

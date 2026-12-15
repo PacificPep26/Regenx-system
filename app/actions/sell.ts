@@ -33,8 +33,8 @@ export async function receiveGoods(id: string, _: State, form: FormData): Promis
 }
 
 /** Called after the Wise transfer: takes the units out and tells admin. */
-export async function reportSale(storeId: string, items: { productId: string; qty: number }[]): Promise<State> {
-  return run(async () => createWarehouseSale(items, await penUser(), storeId), "Sent. Admin has been told.");
+export async function reportSale(items: { storeId: string; productId: string; qty: number }[]): Promise<State> {
+  return run(async () => createWarehouseSale(items, await penUser()), "Sent. Admin has been told.");
 }
 
 export async function confirmSale(id: string): Promise<State> {
