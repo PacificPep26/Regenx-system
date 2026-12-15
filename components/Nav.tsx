@@ -72,13 +72,15 @@ export function Nav({ role, kind = null, incoming = 0, userName, stores, totalSt
     es.onmessage = () => { void sync(true); };
     es.onopen = () => { void sync(true); }; // (re)connected: catch up on what was missed
     // safety net if the stream is blocked: slow poll, and retry a refresh that was held back by typing
-    const t = setInterval(() => { if (pendingRefresh) refresh(); void sync(true); }, 60000);
+    const t = setInterval(() => void sync(true), 60000);
+    const held = setInterval(() => { if (pendingRefresh) refresh(); }, 3000); // a refresh held back by typing or a dialog runs as soon as the user is done
     const onVisible = () => { void sync(true); };
     document.addEventListener("visibilitychange", onVisible);
     return () => {
       stop = true;
       es.close();
       clearInterval(t);
+      clearInterval(held);
       document.removeEventListener("visibilitychange", onVisible);
     };
   }, []);

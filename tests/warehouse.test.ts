@@ -57,4 +57,34 @@ run("pen warehouse (db)", async () => {
     expect(await have(whId, pen)).toBe(8);
     await expect(w.cancelWarehouseSale(id, admin)).rejects.toThrow(/Already handled/);
   });
+
+  // Realtime: who gets a tick when the warehouse acts. Partners must hear nothing about it.
+  it("sale, money received and goods replaced tick admin and Ashton, never the partner store or GP", async () => {
+    const { subscribe, topicsForUser } = await import("@/lib/live");
+    const users = {
+      admin: topicsForUser({ id: "admin-user", role: "ADMIN" }),
+      ashton: topicsForUser({ id: "ash-user", role: "FULFILLMENT", itemKind: "pen" }),
+      gp: topicsForUser({ id: "gp-user", role: "FULFILLMENT", itemKind: "vial" }),
+      partner: topicsForUser({ id: "owner-user", role: "PARTNER_OWNER", storeId }),
+    };
+    const heard = async (fn: () => Promise<unknown>) => {
+      const got = new Set<string>();
+      const off = subscribe((t) => t.forEach((x) => got.add(x)));
+      await fn();
+      await new Promise((r) => setTimeout(r, 700)); // commit delay + audit lookup
+      off();
+      return Object.fromEntries(Object.entries(users).map(([k, mine]) => [k, mine.some((t) => got.has(t))]));
+    };
+    await new Promise((r) => setTimeout(r, 700)); // let ticks from the earlier tests land first
+    let id = "";
+    const sold = await heard(async () => { id = await w.createWarehouseSale([{ productId: pen, qty: 2 }], ash, storeId); });
+    expect(sold).toEqual({ admin: true, ashton: true, gp: false, partner: false });
+    expect(await heard(() => w.confirmWarehouseSale(id, admin))).toEqual({ admin: true, ashton: true, gp: false, partner: false });
+    expect(await heard(() => w.markSaleRestocked(id, ash))).toEqual({ admin: true, ashton: true, gp: false, partner: false });
+    // goods counted in at the warehouse: the store that bought them is not told through this channel either
+    const oid = await inv.createInventoryDraft(storeId, admin.id, { items: [{ productId: pen, qty: 4 }] });
+    const bought = await heard(() => inv.submitInventoryOrder(oid, owner));
+    expect(bought).toMatchObject({ admin: true, ashton: true, partner: true });
+    expect(await heard(() => w.receiveAtWarehouse(oid, { [pen]: 4 }, ash))).toMatchObject({ admin: true, ashton: true, partner: false });
+  });
 });
