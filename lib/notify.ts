@@ -2,8 +2,10 @@ import { Prisma, type Audience } from "@prisma/client";
 import type { Tx } from "./db";
 import { db } from "./db";
 import type { CurrentUser } from "./auth";
+import { emit, topicsForNotification } from "./live";
 
 export function notify(tx: Tx, n: { audience: Audience; storeId?: string | null; userId?: string; kind?: "pen" | "vial"; title: string; body?: string; link?: string }) {
+  emit(topicsForNotification(n));
   return tx.notification.create({ data: { ...n, storeId: n.storeId ?? null } });
 }
 

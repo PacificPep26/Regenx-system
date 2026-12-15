@@ -37,15 +37,21 @@ export function Nav({ role, kind = null, incoming = 0, userName, stores, totalSt
 
   useEffect(() => {
     let stop = false;
-    let ticks = 0;
     const idle = () => {
       const el = document.activeElement;
       return !(el instanceof HTMLElement && el.matches("input, textarea, select, [contenteditable]")) && !document.querySelector('[role="dialog"]');
     };
-    const poll = async () => {
+    let pendingRefresh = false;
+    let lastRefresh = 0;
+    // re-read the open page, at most once a second, and never while the user is typing or a dialog is open
+    const refresh = () => {
+      if (!idle()) { pendingRefresh = true; return; }
+      pendingRefresh = false;
+      lastRefresh = Date.now();
+      router.refresh();
+    };
+    const sync = async (reread: boolean) => {
       if (document.visibilityState !== "visible") return;
-      // changes that raise no notification (a status flipped by someone else) still show up within ~30s
-      if (++ticks % 4 === 0 && idle()) router.refresh();
       try {
         const r = await fetch("/api/unread", { cache: "no-store" });
         if (!r.ok || stop) return;
@@ -53,22 +59,27 @@ export function Nav({ role, kind = null, incoming = 0, userName, stores, totalSt
         setLive(d);
         if (d.latest && d.latest.id !== seenLatest.current) {
           seenLatest.current = d.latest.id;
-          // a new event changed data somewhere: re-read the open page once, unless the user is typing
-          const el = document.activeElement;
-          if (!(el instanceof HTMLElement && el.matches("input, textarea, select, [contenteditable]")) && !document.querySelector('[role="dialog"]')) router.refresh();
           // no toast for what the user is already looking at (e.g. the open chat)
           if (d.notifications > 0 && d.latest.link !== livePath.current) setToast({ title: d.latest.title, link: d.latest.link });
         }
+        if (reread && Date.now() - lastRefresh > 1000) refresh();
       } catch {
         /* offline: keep last numbers */
       }
     };
-    const t = setInterval(poll, 8000);
-    document.addEventListener("visibilitychange", poll);
+    // the server pushes a tick when something this user can see has changed
+    const es = new EventSource("/api/live");
+    es.onmessage = () => { void sync(true); };
+    es.onopen = () => { void sync(true); }; // (re)connected: catch up on what was missed
+    // safety net if the stream is blocked: slow poll, and retry a refresh that was held back by typing
+    const t = setInterval(() => { if (pendingRefresh) refresh(); void sync(true); }, 60000);
+    const onVisible = () => { void sync(true); };
+    document.addEventListener("visibilitychange", onVisible);
     return () => {
       stop = true;
+      es.close();
       clearInterval(t);
-      document.removeEventListener("visibilitychange", poll);
+      document.removeEventListener("visibilitychange", onVisible);
     };
   }, []);
 

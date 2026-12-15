@@ -1,5 +1,6 @@
 "use server";
 
+import { emit } from "@/lib/live";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db } from "@/lib/db";
@@ -119,6 +120,7 @@ export async function setInventoryMode(storeId: string, on: boolean): Promise<In
   const u = await requireUser();
   if (u.role !== "ADMIN") return { error: "Admins only." };
   const s = await db.store.update({ where: { id: storeId }, data: { inventoryMode: on } });
+  emit(["admin", "ops", `store:${s.id}`]);
   refresh(s.slug);
   return { ok: on ? "Inventory mode on." : "Inventory mode off." };
 }

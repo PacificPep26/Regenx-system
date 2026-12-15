@@ -1,5 +1,6 @@
 "use server";
 
+import { emit } from "@/lib/live";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import bcrypt from "bcryptjs";
@@ -99,6 +100,7 @@ export async function addAdjustment(_: OpsState, form: FormData) {
       .parse(Object.fromEntries(form));
     if (p.amount === 0) throw new UserError("Amount cannot be zero.");
     await adjust(p.storeId, u, { bucket: p.bucket, amountCents: p.amount, memo: p.memo, type: "ADJUSTMENT" });
+    emit(["admin", "ops", `store:${p.storeId}`]);
   }, "Adjustment posted.");
 }
 

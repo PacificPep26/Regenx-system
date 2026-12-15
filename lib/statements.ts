@@ -1,4 +1,5 @@
 import "server-only";
+import { emit } from "./live";
 import { db } from "./db";
 import { getBalances } from "./balances";
 import { statementFigures, statementPeriod } from "./ledger";
@@ -54,6 +55,7 @@ export async function runWeeklyStatements(now = new Date()) {
         title: settled ? "Weekly statement issued · nothing due" : `Weekly statement · ${formatUSD(due)} due`,
         link: `/s/${store.slug}/statements/${st.id}`,
       });
+      emit(["admin", "ops"]);
       return st;
     });
     created.push(st.id);
