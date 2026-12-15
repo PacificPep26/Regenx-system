@@ -6,6 +6,7 @@ import { priceOrder, splitCharge, refundEntries } from "./ledger";
 import { audit } from "./audit";
 import { notify } from "./notify";
 import { formatUSD } from "./money";
+import { penWhere } from "./productKind";
 import { lockStore, UserError } from "./orders";
 import { checkStoreLow, storeLevels } from "./storeStock";
 
@@ -109,10 +110,20 @@ export function submitInventoryOrder(id: string, actor: Actor) {
     await stockIn(tx, { ...o, storeId: store.id }, actor.id);
     await notify(tx, { audience: "ADMIN", storeId: store.id, title: `Inventory added: ${store.name} #${o.number} · ${formatUSD(totalCents)}`, link });
     if (overageCents > 0) await notify(tx, { audience: "STORE", storeId: store.id, title: `Inventory #${o.number} was added on credit: you owe ${formatUSD(bal.OUTSTANDING + overageCents)} (limit ${formatUSD(INVENTORY_DEBT_LIMIT_CENTS)}). Add funds to clear it.`, link });
-    await notify(tx, { audience: "FULFILLMENT", storeId: store.id, title: `Inventory added for ${store.name} #${o.number}: ${o.items.reduce((n, i) => n + i.qty, 0)} unit(s)`, link: `/inventory?store=${store.slug}` });
+    await notifyIncoming(tx, { ...o, storeId: store.id }, store.name, store.slug);
     await audit(tx, actor.id, "inventory.submit", "InventoryOrder", id, { status, totalCents, creditAppliedCents, overageCents });
     return status;
   });
+}
+
+/** Tell the warehouse: pens/kits of this order are on the way and need counting. */
+async function notifyIncoming(tx: Tx, o: { storeId: string; number: number; items: { productId: string; qty: number }[] }, storeName: string, slug: string) {
+  const pens = await tx.product.findMany({ where: { id: { in: o.items.map((i) => i.productId) }, ...penWhere }, select: { id: true } });
+  const ids = new Set(pens.map((p) => p.id));
+  const n = o.items.filter((i) => ids.has(i.productId)).reduce((a, i) => a + i.qty, 0);
+  const total = o.items.reduce((a, i) => a + i.qty, 0);
+  if (n > 0) await notify(tx, { audience: "FULFILLMENT", storeId: o.storeId, title: `Incoming goods for ${storeName} #${o.number}: ${n} pen/kit unit(s). Count them and mark received.`, link: "/receiving" });
+  if (total > n) await notify(tx, { audience: "FULFILLMENT", storeId: o.storeId, title: `Inventory added for ${storeName} #${o.number}: ${total - n} unit(s)`, link: `/inventory?store=${slug}` });
 }
 
 /** Admin approves an order held for going over credit: the units join the store's stock. */
@@ -123,7 +134,7 @@ export function approveInventoryHold(id: string, actor: Actor) {
     const now = new Date();
     await tx.inventoryOrder.update({ where: { id }, data: { status: "RECEIVED", approvedAt: now, receivedAt: now } });
     await stockIn(tx, o, actor.id);
-    await notify(tx, { audience: "FULFILLMENT", storeId: o.storeId, title: `Inventory added for ${o.store.name} #${o.number}: ${o.items.reduce((n, i) => n + i.qty, 0)} unit(s)`, link: `/inventory?store=${o.store.slug}` });
+    await notifyIncoming(tx, o, o.store.name, o.store.slug);
     await notify(tx, { audience: "STORE", storeId: o.storeId, title: `Inventory #${o.number} approved and added to your stock (overage billed next statement)`, link: `/s/${o.store.slug}/inventory/orders/${id}` });
     await audit(tx, actor.id, "inventory.approve_hold", "InventoryOrder", id);
   });
