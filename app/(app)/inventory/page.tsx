@@ -18,7 +18,8 @@ export default async function AllInventory({ searchParams }: { searchParams: Pro
     const sp = { ...(await searchParams), type: "pen" };
     const w = await warehouseStore(db);
     // default: pens and kits per store; the other tab: what the warehouse physically holds
-    const [data, products] = await Promise.all([inventoryList(sp, undefined, true), db.product.findMany({ where: { active: true, ...penWhere }, orderBy: [{ name: "asc" }, { strength: "asc" }], select: { id: true, name: true, strength: true } })]);
+    const pickedSlug = str(sp, "store");
+    const [rows, products] = await Promise.all([db.storeStock.findMany({ where: { store: { isWarehouse: false, inventoryMode: true, ...(pickedSlug ? { slug: pickedSlug } : {}) }, product: penWhere }, include: { store: { select: { name: true } }, product: { select: { name: true, strength: true } } }, orderBy: [{ store: { name: "asc" } }, { product: { name: "asc" } }] }), db.product.findMany({ where: { active: true, ...penWhere }, orderBy: [{ name: "asc" }, { strength: "asc" }], select: { id: true, name: true, strength: true } })]);
     const partners = await db.store.findMany({ where: { isWarehouse: false, inventoryMode: true }, orderBy: { name: "asc" }, select: { id: true, name: true, slug: true } });
     const mine = await storeLevels(db, w.id, products.map((p) => p.id)); // what the warehouse really holds caps what it can take
     const stores = await Promise.all(partners.map(async (s) => {
@@ -30,7 +31,22 @@ export default async function AllInventory({ searchParams }: { searchParams: Pro
     return (
       <div className="space-y-4">
         <PageHeader title="Stock" actions={<div className="flex flex-wrap gap-2"><Link href="/receiving" className="btn">Incoming goods</Link><span data-tour="sell" className="inline-flex"><SellModal stores={stores} feeCents={WISE_FEE_CENTS} /></span></div>} />
-        <StoreStockList data={data} base="/inventory" sp={sp} lockType stores={partners} allLabel="All stores" />
+        <div className="space-y-4">
+          {pickedSlug && <Link href="/inventory" className="inline-flex min-h-9 items-center text-sm font-semibold text-navy underline">Showing one store · Show all stores</Link>}
+          {[...new Set(rows.map((r) => r.store.name))].map((name) => (
+            <section key={name}>
+              <h2 className="label mb-2">{name}</h2>
+              <ul className="divide-y divide-line border border-line">
+                {rows.filter((r) => r.store.name === name).map((r) => { const avail = r.onHand - r.reserved; return (
+                  <li key={r.storeId + r.productId} className="flex items-center justify-between gap-3 px-3 py-2 text-sm">
+                    <span className="min-w-0 break-words"><b className="text-navy">{r.product.name}</b> <span className="text-gray-600">{r.product.strength}</span></span>
+                    <span className="flex shrink-0 items-center gap-2">{avail <= 0 ? <span className="text-xs font-semibold text-red">Out</span> : avail <= 5 ? <span className="text-xs font-semibold text-warn">Low</span> : null}<b className="tabular-nums text-navy">{avail}</b></span>
+                  </li>); })}
+              </ul>
+            </section>
+          ))}
+          {!rows.length && <p className="border border-line px-3 py-6 text-center text-sm text-gray-500">No goods for this store yet.</p>}
+        </div>
         {mySales.length > 0 && (
           <section data-tour="my-sales">
             <h2 className="label mb-2">Your sales</h2>
