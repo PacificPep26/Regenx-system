@@ -96,7 +96,7 @@ export function resolvePayout(id: string, actor: Actor, r: { status: "PAID" | "R
     if (r.status === "REJECTED" && !r.note?.trim()) throw new UserError("A reason is required to reject.");
     await tx.gpPayout.update({ where: { id }, data: { status: r.status, resolvedById: actor.id, resolvedAt: new Date(), method: r.method || null, reference: r.reference || null, note: r.note?.trim() || null } });
     const paid = r.status === "PAID";
-    await notify(tx, { audience: "FULFILLMENT", title: `Payout ${formatUSD(p.amountCents)} ${paid ? "paid" : "rejected"}`, body: r.note?.trim(), link: "/earnings" });
+    await notify(tx, { audience: "FULFILLMENT", userId: p.requestedById, title: `Payout ${formatUSD(p.amountCents)} ${paid ? "paid" : "rejected"}`, body: r.note?.trim(), link: "/earnings" });
     await audit(tx, actor.id, paid ? "gp.payout_paid" : "gp.payout_rejected", "GpPayout", id, { amountCents: p.amountCents });
   });
 }

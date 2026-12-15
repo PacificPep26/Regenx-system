@@ -3,14 +3,14 @@ import type { Tx } from "./db";
 import { db } from "./db";
 import type { CurrentUser } from "./auth";
 
-export function notify(tx: Tx, n: { audience: Audience; storeId?: string | null; title: string; body?: string; link?: string }) {
+export function notify(tx: Tx, n: { audience: Audience; storeId?: string | null; userId?: string; kind?: "pen" | "vial"; title: string; body?: string; link?: string }) {
   return tx.notification.create({ data: { ...n, storeId: n.storeId ?? null } });
 }
 
 /** Notifications visible to this user. */
-export function notificationWhere(u: Pick<CurrentUser, "role" | "storeId">) {
+export function notificationWhere(u: Pick<CurrentUser, "id" | "role" | "storeId" | "itemKind">) {
   if (u.role === "ADMIN") return { audience: "ADMIN" as const };
-  if (u.role === "FULFILLMENT") return { audience: "FULFILLMENT" as const };
+  if (u.role === "FULFILLMENT") return { audience: "FULFILLMENT" as const, AND: [{ OR: [{ userId: null }, { userId: u.id }] }, { OR: [{ kind: null }, { kind: u.itemKind ?? "-" }] }] };
   return { audience: "STORE" as const, storeId: u.storeId ?? "-" };
 }
 

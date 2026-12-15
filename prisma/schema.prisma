@@ -356,6 +356,10 @@ model Notification {
   title     String
   body      String?
   link      String?
+  /// only this person sees it (e.g. their payout); null = the whole audience
+  userId    String?
+  /// only packers of this kind ("pen" or "vial") see it; null = all
+  kind      String?
   createdAt DateTime @default(now())
 
   @@index([audience, storeId, createdAt])

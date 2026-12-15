@@ -122,8 +122,8 @@ async function notifyIncoming(tx: Tx, o: { storeId: string; number: number; item
   const ids = new Set(pens.map((p) => p.id));
   const n = o.items.filter((i) => ids.has(i.productId)).reduce((a, i) => a + i.qty, 0);
   const total = o.items.reduce((a, i) => a + i.qty, 0);
-  if (n > 0) await notify(tx, { audience: "FULFILLMENT", storeId: o.storeId, title: `Incoming goods for ${storeName} #${o.number}: ${n} pen/kit unit(s). Count them and mark received.`, link: "/receiving" });
-  if (total > n) await notify(tx, { audience: "FULFILLMENT", storeId: o.storeId, title: `Inventory added for ${storeName} #${o.number}: ${total - n} unit(s)`, link: `/inventory?store=${slug}` });
+  if (n > 0) await notify(tx, { audience: "FULFILLMENT", kind: "pen", storeId: o.storeId, title: `Incoming goods for ${storeName} #${o.number}: ${n} pen/kit unit(s). Count them and mark received.`, link: "/receiving" });
+  if (total > n) await notify(tx, { audience: "FULFILLMENT", kind: "vial", storeId: o.storeId, title: `Inventory added for ${storeName} #${o.number}: ${total - n} unit(s)`, link: `/inventory?store=${slug}` });
 }
 
 /** Admin approves an order held for going over credit: the units join the store's stock. */
