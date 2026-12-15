@@ -34,7 +34,14 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const overdue = new Set(
     (await db.statement.findMany({ where: { status: "OVERDUE", storeId: { in: list.map((s) => s.id) } }, select: { storeId: true }, distinct: ["storeId"] })).map((r) => r.storeId),
   );
+  // Ashton: units taken from each store and paid, but not yet replaced
+  const owed = new Map<string, number>();
+  if (user.itemKind === "pen") {
+    const open = await db.warehouseSale.findMany({ where: { status: "CONFIRMED", restockedAt: null }, include: { items: true } });
+    for (const m of open) for (const i of m.items) { const k = i.storeId ?? m.storeId; if (k) owed.set(k, (owed.get(k) ?? 0) + i.qty); }
+  }
   const stores: NavStore[] = list.map((s) => ({
+    owed: owed.get(s.id) ?? 0,
     id: s.id,
     slug: s.slug,
     name: s.name,

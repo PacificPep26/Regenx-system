@@ -33,24 +33,27 @@ export default async function AllInventory({ searchParams }: { searchParams: Pro
     const owed = new Map<string, Map<string, number>>();
     for (const m of mySales) if (m.status === "CONFIRMED" && !m.restockedAt) for (const i of m.items) { const sn = storeName.get(i.storeId ?? m.storeId ?? "") ?? "Store"; const g = owed.get(sn) ?? new Map<string, number>(); g.set(i.productId, (g.get(i.productId) ?? 0) + i.qty); owed.set(sn, g); }
     const names = new Map(products.map((p) => [p.id, `${p.name} ${p.strength}`]));
+    const show = (r: { storeId: string; productId: string }) => (mine.get(r.productId)?.available ?? 0) > 0 || owedLine.has(`${r.storeId}:${r.productId}`);
+    const owedLine = new Map<string, number>(); // storeId:productId -> units still to replace
+    for (const m of await db.warehouseSale.findMany({ where: { status: "CONFIRMED", restockedAt: null }, include: { items: true } })) for (const i of m.items) { const k = `${i.storeId ?? m.storeId}:${i.productId}`; owedLine.set(k, (owedLine.get(k) ?? 0) + i.qty); }
     return (
       <div className="space-y-4">
         <PageHeader title="Stock" actions={<div className="flex flex-wrap gap-2"><Link href="/receiving" className="btn">Incoming goods</Link><span data-tour="sell" className="inline-flex"><SellModal stores={stores} feeCents={WISE_FEE_CENTS} /></span></div>} />
         <div className="space-y-4">
           {pickedSlug && <Link href="/inventory" className="inline-flex min-h-9 items-center text-sm font-semibold text-navy underline">Showing one store · Show all stores</Link>}
-          {[...new Set(rows.filter((r) => (mine.get(r.productId)?.available ?? 0) > 0).map((r) => r.store.name))].map((name) => (
+          {[...new Set(rows.filter((r) => show(r)).map((r) => r.store.name))].map((name) => (
             <section key={name}>
               <h2 className="label mb-2">{name}</h2>
               <ul className="divide-y divide-line border border-line">
-                {rows.filter((r) => r.store.name === name && (mine.get(r.productId)?.available ?? 0) > 0).map((r) => { const avail = Math.min(r.onHand - r.reserved, mine.get(r.productId)?.available ?? 0); return (
+                {rows.filter((r) => r.store.name === name && show(r)).map((r) => { const avail = Math.min(r.onHand - r.reserved, mine.get(r.productId)?.available ?? 0); return (
                   <li key={r.storeId + r.productId} className="flex items-center justify-between gap-3 px-3 py-2 text-sm">
                     <span className="min-w-0 break-words"><b className="text-navy">{r.product.name}</b> <span className="text-gray-600">{r.product.strength}</span></span>
-                    <span className="flex shrink-0 items-center gap-2">{avail <= 0 ? <span className="text-xs font-semibold text-red">Out</span> : avail <= 5 ? <span className="text-xs font-semibold text-warn">Low</span> : null}<b className="tabular-nums text-navy">{avail}</b></span>
+                    <span className="flex shrink-0 items-center gap-2">{(owedLine.get(`${r.storeId}:${r.productId}`) ?? 0) > 0 && <span className="bg-red px-1.5 text-xs font-bold text-white">{owedLine.get(`${r.storeId}:${r.productId}`)} to replace</span>}{avail <= 0 ? <span className="text-xs font-semibold text-red">Out</span> : avail <= 5 ? <span className="text-xs font-semibold text-warn">Low</span> : null}<b className="tabular-nums text-navy">{avail}</b></span>
                   </li>); })}
               </ul>
             </section>
           ))}
-          {!rows.some((r) => (mine.get(r.productId)?.available ?? 0) > 0) && <p className="border border-line px-3 py-6 text-center text-sm text-gray-500">Nothing received yet. Count incoming goods first.</p>}
+          {!rows.some((r) => show(r)) && <p className="border border-line px-3 py-6 text-center text-sm text-gray-500">Nothing received yet. Count incoming goods first.</p>}
         </div>
         {mySales.length > 0 && (
           <section data-tour="my-sales">

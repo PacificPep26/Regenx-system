@@ -13,7 +13,7 @@ import { NotificationBell } from "./NotificationBell";
 import { HowItWorks } from "./HowItWorks";
 import type { Unread } from "@/lib/notify";
 
-export type NavStore = { id: string; slug: string; name: string; health: "green" | "yellow" | "red" | "grey"; showMoney: boolean; inventoryMode: boolean; newOrders: number };
+export type NavStore = { id: string; slug: string; name: string; health: "green" | "yellow" | "red" | "grey"; showMoney: boolean; inventoryMode: boolean; newOrders: number; owed?: number };
 
 const DOT = { green: "bg-ok", yellow: "bg-warn", red: "bg-red", grey: "bg-gray-300" };
 type Item = [href: string, label: string, icon: LucideIcon];
@@ -101,6 +101,7 @@ export function Nav({ role, kind = null, incoming = 0, userName, stores, totalSt
         : [["/search", "Search", Search]];
   const [storeQ, setStoreQ] = useState("");
   const shownStores = stores.filter((x) => x.name.toLowerCase().includes(storeQ.trim().toLowerCase()));
+  const owedTotal = stores.reduce((n, x) => n + (x.owed ?? 0), 0);
   const storeAlerts = stores.reduce((n, x) => n + (live.newOrders?.[x.id] ?? x.newOrders), 0);
   // a partner has one store: no collapsible "Stores" group, just the link
   const isPartner = role.startsWith("PARTNER");
@@ -211,7 +212,7 @@ export function Nav({ role, kind = null, incoming = 0, userName, stores, totalSt
               ].map((item) => link(item))}
             </div>
           )}
-          {primary.map((it) => link(it, false, it[0] === "/receiving" ? incoming : 0))}
+          {primary.map((it) => link(it, false, it[0] === "/receiving" ? incoming : penWarehouse && it[0] === "/inventory" ? owedTotal : 0))}
           {role === "ADMIN" && (
             <details open className="group mt-2">
               <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-4 py-1.5 text-[11px] font-semibold uppercase tracking-wide text-gray-500 hover:bg-hover [&::-webkit-details-marker]:hidden">
@@ -250,7 +251,8 @@ export function Nav({ role, kind = null, incoming = 0, userName, stores, totalSt
                     <Link key={s.slug} href={penWarehouse ? `/inventory?store=${s.slug}` : `${base}/dashboard`} className={`flex items-center gap-2 border-l-4 py-2 pl-3 pr-3 text-sm ${inStore ? "border-red bg-soft font-semibold text-navy" : "border-transparent text-gray-700 hover:bg-hover"}`}>
                       {!penWarehouse && <span className={`h-2.5 w-2.5 shrink-0 ${DOT[s.health]}`} />}
                       <span className="min-w-0 flex-1 truncate">{s.name}</span>
-                                            {!penWarehouse && fresh > 0 && (
+                                            {penWarehouse && (s.owed ?? 0) > 0 && <span className="bg-red px-1.5 text-[11px] font-bold text-white" title="Goods to replace">{s.owed}</span>}
+                      {!penWarehouse && fresh > 0 && (
                         <span className="flex items-center gap-0.5 bg-red px-1.5 text-[11px] font-bold text-white" title={`${fresh} new order(s)`}>
                           <Bell size={10} strokeWidth={2.5} />
                           {fresh}
@@ -291,7 +293,7 @@ export function Nav({ role, kind = null, incoming = 0, userName, stores, totalSt
           {shortcuts.map(([href, label, Icon]) => (
             <Link key={href} href={href} data-tour={`nav:${href}`} onClick={() => setOpen(false)} aria-current={within(href) ? "page" : undefined}
               className={`flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-1 border-t-2 text-xs font-semibold ${within(href) ? "border-red bg-soft text-navy" : "border-transparent text-gray-600"}`}>
-              <span className="relative"><Icon size={19} aria-hidden />{href === "/receiving" && incoming > 0 && <span className="absolute -right-3 -top-2 bg-red px-1 text-[10px] font-bold leading-4 text-white">{incoming}</span>}</span>
+              <span className="relative"><Icon size={19} aria-hidden />{(href === "/receiving" ? incoming : penWarehouse && href === "/inventory" ? owedTotal : 0) > 0 && <span className="absolute -right-3 -top-2 bg-red px-1 text-[10px] font-bold leading-4 text-white">{href === "/receiving" ? incoming : owedTotal}</span>}</span>
               {label}
             </Link>
           ))}
