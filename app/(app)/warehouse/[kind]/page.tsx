@@ -49,7 +49,7 @@ export default async function Warehouse({ params }: { params: Promise<{ kind: st
                 <li key={m.id} className="space-y-1 px-3 py-2 text-sm">
                   <div className="flex items-center justify-between gap-2"><b>Sale #{m.number} · <Money cents={m.totalCents} />{(() => { const ids = [...new Set([...(m.storeId ? [m.storeId] : []), ...m.items.flatMap((i) => (i.storeId ? [i.storeId] : []))])]; return ids.length ? ` · ${ids.map((x) => storeNames.get(x) ?? "").join(", ")}` : ""; })()}</b><span className="text-xs text-gray-600">{fmtDate(m.createdAt)}</span></div>
                   <div className="text-xs text-gray-700">{m.items.map((i) => `${i.qty}x ${byId.get(i.productId)?.name ?? ""} ${byId.get(i.productId)?.strength ?? ""}`.trim()).join(", ")}</div>
-                  {m.status === "PAID_REPORTED" ? <SaleActions id={m.id} /> : <span className="text-xs font-semibold text-ok">Money received</span>}
+                  {m.status === "PAID_REPORTED" ? <SaleActions id={m.id} /> : <span className={`text-xs font-semibold ${m.restockedAt ? "text-ok" : "text-warn"}`}>{m.restockedAt ? "Money received · goods replaced" : "Money received · replacement goods not confirmed yet"}</span>}
                 </li>
               ))}
             </ul>

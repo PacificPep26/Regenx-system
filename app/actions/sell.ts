@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { currentUser, requireRole } from "@/lib/auth";
 import { UserError } from "@/lib/orders";
-import { receiveAtWarehouse, createWarehouseSale, confirmWarehouseSale, cancelWarehouseSale } from "@/lib/warehouse";
+import { receiveAtWarehouse, createWarehouseSale, markSaleRestocked, confirmWarehouseSale, cancelWarehouseSale } from "@/lib/warehouse";
 
 type State = { error?: string; ok?: string } | undefined;
 
@@ -42,4 +42,8 @@ export async function confirmSale(id: string): Promise<State> {
 }
 export async function cancelSale(id: string): Promise<State> {
   return run(async () => cancelWarehouseSale(id, await requireRole("ADMIN")), "Cancelled, units returned.");
+}
+
+export async function goodsReplaced(id: string): Promise<State> {
+  return run(async () => markSaleRestocked(id, await penUser()), "Marked as replaced.");
 }

@@ -614,6 +614,8 @@ model WarehouseSale {
   createdAt     DateTime            @default(now())
   confirmedAt   DateTime?
   cancelledAt   DateTime?
+  /// Ashton pressed "goods replaced": the units taken were covered by new stock
+  restockedAt   DateTime?
 
   items WarehouseSaleItem[]
 

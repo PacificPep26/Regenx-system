@@ -114,16 +114,21 @@ export function createWarehouseSale(items: { productId: string; qty: number; sto
 
 export function confirmWarehouseSale(id: string, actor: Actor) {
   return db.$transaction(async (tx) => {
-    const w = await warehouseStore(tx);
-    await lockStore(tx, w.id);
-    const s = await tx.warehouseSale.findUniqueOrThrow({ where: { id }, include: { items: true } });
+    const s = await tx.warehouseSale.findUniqueOrThrow({ where: { id } });
     if (s.status !== "PAID_REPORTED") throw new UserError("Already handled.");
-    // money arrived: the admin replaces what Ashton took, so the warehouse count goes back up
-    await tx.storeStockMovement.createMany({
-      data: s.items.map((i) => ({ storeId: w.id, productId: i.productId, type: "ADJUST" as const, onHandDelta: i.qty, memo: `Restocked, sale #${s.number} paid`, createdById: actor.id })),
-    });
     await tx.warehouseSale.update({ where: { id }, data: { status: "CONFIRMED", confirmedAt: new Date() } });
     await audit(tx, actor.id, "warehouse.sale_confirm", "WarehouseSale", id);
+  });
+}
+
+/** Ashton: the replacement goods for this sale arrived (counted under Incoming goods); the sale is closed. No stock moves here. */
+export function markSaleRestocked(id: string, actor: Actor) {
+  return db.$transaction(async (tx) => {
+    const s = await tx.warehouseSale.findUniqueOrThrow({ where: { id } });
+    if (s.status !== "CONFIRMED" || s.restockedAt) throw new UserError("Nothing to replace for this sale.");
+    await tx.warehouseSale.update({ where: { id }, data: { restockedAt: new Date() } });
+    await notify(tx, { audience: "ADMIN", storeId: s.warehouseId, title: `Ashton marked Sale #${s.number} as replaced`, link: "/warehouse/ashton" });
+    await audit(tx, actor.id, "warehouse.sale_restocked", "WarehouseSale", id);
   });
 }
 
