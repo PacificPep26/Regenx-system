@@ -18,8 +18,7 @@ export default async function AllInventory({ searchParams }: { searchParams: Pro
     const sp = { ...(await searchParams), type: "pen" };
     const w = await warehouseStore(db);
     // default: pens and kits per store; the other tab: what the warehouse physically holds
-    const view = str(sp, "view") === "warehouse" ? "warehouse" : "stores";
-    const [data, products] = await Promise.all([view === "warehouse" ? inventoryList({ ...sp, store: undefined }, w.id) : inventoryList(sp, undefined, true), db.product.findMany({ where: { active: true, ...penWhere }, orderBy: [{ name: "asc" }, { strength: "asc" }], select: { id: true, name: true, strength: true } })]);
+    const [data, products] = await Promise.all([inventoryList(sp, undefined, true), db.product.findMany({ where: { active: true, ...penWhere }, orderBy: [{ name: "asc" }, { strength: "asc" }], select: { id: true, name: true, strength: true } })]);
     const partners = await db.store.findMany({ where: { isWarehouse: false, inventoryMode: true }, orderBy: { name: "asc" }, select: { id: true, name: true, slug: true } });
     const mine = await storeLevels(db, w.id, products.map((p) => p.id)); // what the warehouse really holds caps what it can take
     const stores = await Promise.all(partners.map(async (s) => {
@@ -31,7 +30,7 @@ export default async function AllInventory({ searchParams }: { searchParams: Pro
     return (
       <div className="space-y-4">
         <PageHeader title="Stock" actions={<div className="flex flex-wrap gap-2"><Link href="/receiving" className="btn">Incoming goods</Link><span data-tour="sell" className="inline-flex"><SellModal stores={stores} feeCents={WISE_FEE_CENTS} /></span></div>} />
-        <StoreStockList data={data} base="/inventory" sp={sp} lockType stores={view === "warehouse" ? undefined : partners} allLabel="All stores" toolbar={<div className="flex gap-2 text-sm"><Link href="/inventory" className={view === "stores" ? "btn btn-primary" : "btn"}>By store</Link><Link href="/inventory?view=warehouse" className={view === "warehouse" ? "btn btn-primary" : "btn"}>My warehouse</Link></div>} />
+        <StoreStockList data={data} base="/inventory" sp={sp} lockType stores={partners} allLabel="All stores" />
         {mySales.length > 0 && (
           <section data-tour="my-sales">
             <h2 className="label mb-2">Your sales</h2>
