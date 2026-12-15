@@ -631,6 +631,8 @@ model WarehouseSaleItem {
   storeId        String?
   qty            Int
   unitPriceCents Int
+  /// this line was replaced (one click on its "to replace" badge, or the whole sale at once)
+  restockedAt    DateTime?
 }
 
 /// An order with both pens/kits and vials ships in two parcels: each kind is packed, tracked and shipped on its own.

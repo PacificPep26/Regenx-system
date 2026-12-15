@@ -38,7 +38,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const owed = new Map<string, number>();
   if (user.itemKind === "pen") {
     const open = await db.warehouseSale.findMany({ where: { status: "CONFIRMED", restockedAt: null }, include: { items: true } });
-    for (const m of open) for (const i of m.items) { const k = i.storeId ?? m.storeId; if (k) owed.set(k, (owed.get(k) ?? 0) + i.qty); }
+    for (const m of open) for (const i of m.items.filter((x) => !x.restockedAt)) { const k = i.storeId ?? m.storeId; if (k) owed.set(k, (owed.get(k) ?? 0) + i.qty); }
   }
   const stores: NavStore[] = list.map((s) => ({
     owed: owed.get(s.id) ?? 0,

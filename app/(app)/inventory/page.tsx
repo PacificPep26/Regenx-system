@@ -9,6 +9,7 @@ import { storeLevels } from "@/lib/storeStock";
 import { warehouseStore, wholesalePrices } from "@/lib/warehouse";
 import { WISE_FEE_CENTS } from "@/lib/constants";
 import Link from "next/link";
+import { ReplaceBadge } from "@/components/ReplaceBadge";
 import { ReplacedButton } from "@/components/ReplacedButton";
 import { str, type SP } from "@/lib/query";
 
@@ -31,11 +32,11 @@ export default async function AllInventory({ searchParams }: { searchParams: Pro
     const storeName = new Map(partners.map((x) => [x.id, x.name]));
     // taken for sales that are paid but not yet replaced, per store
     const owed = new Map<string, Map<string, number>>();
-    for (const m of mySales) if (m.status === "CONFIRMED" && !m.restockedAt) for (const i of m.items) { const sn = storeName.get(i.storeId ?? m.storeId ?? "") ?? "Store"; const g = owed.get(sn) ?? new Map<string, number>(); g.set(i.productId, (g.get(i.productId) ?? 0) + i.qty); owed.set(sn, g); }
+    for (const m of mySales) if (m.status === "CONFIRMED" && !m.restockedAt) for (const i of m.items.filter((x) => !x.restockedAt)) { const sn = storeName.get(i.storeId ?? m.storeId ?? "") ?? "Store"; const g = owed.get(sn) ?? new Map<string, number>(); g.set(i.productId, (g.get(i.productId) ?? 0) + i.qty); owed.set(sn, g); }
     const names = new Map(products.map((p) => [p.id, `${p.name} ${p.strength}`]));
     const show = (r: { storeId: string; productId: string }) => (mine.get(r.productId)?.available ?? 0) > 0 || owedLine.has(`${r.storeId}:${r.productId}`);
     const owedLine = new Map<string, number>(); // storeId:productId -> units still to replace
-    for (const m of await db.warehouseSale.findMany({ where: { status: "CONFIRMED", restockedAt: null }, include: { items: true } })) for (const i of m.items) { const k = `${i.storeId ?? m.storeId}:${i.productId}`; owedLine.set(k, (owedLine.get(k) ?? 0) + i.qty); }
+    for (const m of await db.warehouseSale.findMany({ where: { status: "CONFIRMED", restockedAt: null }, include: { items: true } })) for (const i of m.items.filter((x) => !x.restockedAt)) { const k = `${i.storeId ?? m.storeId}:${i.productId}`; owedLine.set(k, (owedLine.get(k) ?? 0) + i.qty); }
     return (
       <div className="space-y-4">
         <PageHeader title="Stock" actions={<div className="flex flex-wrap gap-2"><Link href="/receiving" className="btn">Incoming goods</Link><span data-tour="sell" className="inline-flex"><SellModal stores={stores} feeCents={WISE_FEE_CENTS} /></span></div>} />
@@ -48,7 +49,7 @@ export default async function AllInventory({ searchParams }: { searchParams: Pro
                 {rows.filter((r) => r.store.name === name && show(r)).map((r) => { const avail = Math.min(r.onHand - r.reserved, mine.get(r.productId)?.available ?? 0); return (
                   <li key={r.storeId + r.productId} className="flex items-center justify-between gap-3 px-3 py-2 text-sm">
                     <span className="min-w-0 break-words"><b className="text-navy">{r.product.name}</b> <span className="text-gray-600">{r.product.strength}</span></span>
-                    <span className="flex shrink-0 items-center gap-2">{(owedLine.get(`${r.storeId}:${r.productId}`) ?? 0) > 0 && <span className="bg-red px-1.5 text-xs font-bold text-white">{owedLine.get(`${r.storeId}:${r.productId}`)} to replace</span>}{avail <= 0 ? <span className="text-xs font-semibold text-red">Out</span> : avail <= 5 ? <span className="text-xs font-semibold text-warn">Low</span> : null}<b className="tabular-nums text-navy">{avail}</b></span>
+                    <span className="flex shrink-0 items-center gap-2">{(owedLine.get(`${r.storeId}:${r.productId}`) ?? 0) > 0 && <ReplaceBadge storeId={r.storeId} productId={r.productId} qty={owedLine.get(`${r.storeId}:${r.productId}`) ?? 0} />}{avail <= 0 ? <span className="text-xs font-semibold text-red">Out</span> : avail <= 5 ? <span className="text-xs font-semibold text-warn">Low</span> : null}<b className="tabular-nums text-navy">{avail}</b></span>
                   </li>); })}
               </ul>
             </section>

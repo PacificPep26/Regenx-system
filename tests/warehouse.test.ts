@@ -87,4 +87,14 @@ run("pen warehouse (db)", async () => {
     expect(bought).toMatchObject({ admin: true, ashton: true, partner: true });
     expect(await heard(() => w.receiveAtWarehouse(oid, { [pen]: 4 }, ash))).toMatchObject({ admin: true, ashton: true, partner: false });
   });
+
+  it("one tap on a product's \"to replace\" closes that line, and the sale when its last line closes", async () => {
+    const id = await w.createWarehouseSale([{ productId: pen, qty: 1 }], ash, storeId);
+    await w.confirmWarehouseSale(id, admin);
+    await w.markLineRestocked(storeId, pen, ash);
+    const sale = await db.warehouseSale.findUniqueOrThrow({ where: { id }, include: { items: true } });
+    expect(sale.restockedAt).not.toBeNull();
+    expect(sale.items.every((i) => i.restockedAt)).toBe(true);
+    await expect(w.markLineRestocked(storeId, pen, ash)).rejects.toThrow(/Nothing to replace/);
+  });
 });

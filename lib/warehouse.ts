@@ -122,14 +122,33 @@ export function confirmWarehouseSale(id: string, actor: Actor) {
   });
 }
 
-/** Ashton: the replacement goods for this sale arrived (counted under Incoming goods); the sale is closed. No stock moves here. */
+/** Ashton: the replacement goods for this sale arrived (counted under Incoming goods); every line is closed. No stock moves here. */
 export function markSaleRestocked(id: string, actor: Actor) {
   return db.$transaction(async (tx) => {
     const s = await tx.warehouseSale.findUniqueOrThrow({ where: { id } });
     if (s.status !== "CONFIRMED" || s.restockedAt) throw new UserError("Nothing to replace for this sale.");
-    await tx.warehouseSale.update({ where: { id }, data: { restockedAt: new Date() } });
+    const now = new Date();
+    await tx.warehouseSaleItem.updateMany({ where: { saleId: id, restockedAt: null }, data: { restockedAt: now } });
+    await tx.warehouseSale.update({ where: { id }, data: { restockedAt: now } });
     await notify(tx, { audience: "ADMIN", storeId: s.warehouseId, title: `Ashton marked Sale #${s.number} as replaced`, link: "/warehouse/ashton" });
     await audit(tx, actor.id, "warehouse.sale_restocked", "WarehouseSale", id);
+  });
+}
+
+/** Ashton: one product taken from one store has been replaced. A sale closes when its last line does. */
+export function markLineRestocked(storeId: string, productId: string, actor: Actor) {
+  return db.$transaction(async (tx) => {
+    const items = await tx.warehouseSaleItem.findMany({ where: { productId, restockedAt: null, sale: { status: "CONFIRMED", restockedAt: null } }, include: { sale: true } });
+    const mine = items.filter((i) => (i.storeId ?? i.sale.storeId) === storeId);
+    if (!mine.length) throw new UserError("Nothing to replace here.");
+    const now = new Date();
+    await tx.warehouseSaleItem.updateMany({ where: { id: { in: mine.map((i) => i.id) } }, data: { restockedAt: now } });
+    for (const sale of new Map(mine.map((i) => [i.saleId, i.sale])).values()) {
+      if (await tx.warehouseSaleItem.count({ where: { saleId: sale.id, restockedAt: null } })) continue;
+      await tx.warehouseSale.update({ where: { id: sale.id }, data: { restockedAt: now } });
+      await notify(tx, { audience: "ADMIN", storeId: sale.warehouseId, title: `Ashton marked Sale #${sale.number} as replaced`, link: "/warehouse/ashton" });
+      await audit(tx, actor.id, "warehouse.sale_restocked", "WarehouseSale", sale.id);
+    }
   });
 }
 
