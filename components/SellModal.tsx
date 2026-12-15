@@ -39,7 +39,7 @@ export function SellModal({ stores, feeCents }: { stores: Store[]; feeCents: num
               <button className="btn h-11 w-11 px-0 sm:h-8 sm:w-8" aria-label="Close" onClick={close}><X size={16} /></button>
             </div>
             {msg?.ok ? (
-              <div role="status" className="space-y-2 p-4 text-sm"><p className="font-semibold text-navy">{msg.ok}</p><p className="text-gray-700">Your stock has gone down by what you took. The admin will check the Wise payment and restock. You can follow it under Your sales on the Stock page.</p></div>
+              <div role="status" className="space-y-2 p-4 text-sm"><p className="font-semibold text-navy">{msg.ok}</p><p className="text-gray-700">Your stock has gone down by what you took. The admin will check the Wise payment and restock. You can follow it under Your sales on the Stock page.</p><p className="text-gray-700">Contact Enzo now: <a className="font-semibold text-navy underline" href="tel:+84826888108">+84 82 688 8108</a>. Send him a screenshot of the transfer.</p></div>
             ) : !paying ? (
               <div className="space-y-3 p-4 text-sm">
                 <label className="block"><span className="label">Store</span>
@@ -71,6 +71,7 @@ export function SellModal({ stores, feeCents }: { stores: Store[]; feeCents: num
                 <a className="btn min-h-11 w-full justify-center" target="_blank" rel="noreferrer" href={WISE_PAY_URL}>Pay with Wise</a>
                 {msg?.error && <p role="alert" className="border-l-4 border-red bg-red/5 px-3 py-2 text-red">{msg.error}</p>}
                 <p className="text-xs text-gray-600">Press the button below only after you have sent the money.</p>
+                <p className="text-xs text-gray-600">After paying, contact Enzo: <a className="font-semibold text-navy underline" href="tel:+84826888108">+84 82 688 8108</a>. Send him a screenshot of the transfer so he can confirm it.</p>
                 <button className="btn-primary min-h-11 w-full justify-center" disabled={pending} onClick={() => start(async () => setMsg(await reportSale(storeId, lines.map((i) => ({ productId: i.id, qty: q[i.id] })))))}>{pending ? "Sending…" : "I have paid"}</button>
                 <button className="btn min-h-11 w-full justify-center" onClick={() => setPaying(false)}>Back</button>
               </div>
