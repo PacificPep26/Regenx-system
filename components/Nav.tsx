@@ -150,6 +150,7 @@ export function Nav({ role, kind = null, incoming = 0, userName, stores, totalSt
     ["/inventory", "Stock", Boxes],
     ["/receiving", "Incoming", Package],
     ["/fulfillment", "Orders", Truck],
+    ["/earnings", "Earnings", Wallet],
   ] : [
     [role === "ADMIN" ? "/overview" : "/gp", "Home", LayoutDashboard],
     ["/fulfillment", "Orders", Truck],
