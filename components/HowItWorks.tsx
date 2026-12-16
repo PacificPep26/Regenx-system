@@ -81,7 +81,7 @@ export function HowItWorks({ role, kind, home }: { role: string; kind?: string |
     const click = (sel: string) => ([...document.querySelectorAll(sel)] as HTMLElement[]).find((b) => b.getBoundingClientRect().width > 0)?.click();
     if (drawerByTour.current && !step.target?.startsWith("nav:")) { click('button[aria-label="Close menu"]'); drawerByTour.current = false; }
     const tick = () => {
-      let el = find(step.target);
+      const el = find(step.target);
       if (!el && step.target?.startsWith("nav:") && (!step.path || path === step.path) && !opening && document.querySelector(`[data-tour="${step.target}"]`)) {
         // wait a moment: the menu closes itself when the page changes, so opening it right away would be undone
         opening = true;

@@ -110,14 +110,14 @@ export function submitInventoryOrder(id: string, actor: Actor) {
     await stockIn(tx, { ...o, storeId: store.id }, actor.id);
     await notify(tx, { audience: "ADMIN", storeId: store.id, title: `Inventory added: ${store.name} #${o.number} · ${formatUSD(totalCents)}`, link });
     if (overageCents > 0) await notify(tx, { audience: "STORE", storeId: store.id, title: `Inventory #${o.number} was added on credit: you owe ${formatUSD(bal.OUTSTANDING + overageCents)} (limit ${formatUSD(INVENTORY_DEBT_LIMIT_CENTS)}). Add funds to clear it.`, link });
-    await notifyIncoming(tx, { ...o, storeId: store.id }, store.name, store.slug);
+    await notifyIncoming(tx, { ...o, storeId: store.id }, store.name);
     await audit(tx, actor.id, "inventory.submit", "InventoryOrder", id, { status, totalCents, creditAppliedCents, overageCents });
     return status;
   });
 }
 
 /** Tell the warehouse: pens/kits of this order are on the way and need counting. */
-async function notifyIncoming(tx: Tx, o: { storeId: string; number: number; items: { productId: string; qty: number }[] }, storeName: string, slug: string) {
+async function notifyIncoming(tx: Tx, o: { storeId: string; number: number; items: { productId: string; qty: number }[] }, storeName: string) {
   const pens = await tx.product.findMany({ where: { id: { in: o.items.map((i) => i.productId) }, ...penWhere }, select: { id: true } });
   const ids = new Set(pens.map((p) => p.id));
   const n = o.items.filter((i) => ids.has(i.productId)).reduce((a, i) => a + i.qty, 0);
@@ -134,7 +134,7 @@ export function approveInventoryHold(id: string, actor: Actor) {
     const now = new Date();
     await tx.inventoryOrder.update({ where: { id }, data: { status: "RECEIVED", approvedAt: now, receivedAt: now } });
     await stockIn(tx, o, actor.id);
-    await notifyIncoming(tx, o, o.store.name, o.store.slug);
+    await notifyIncoming(tx, o, o.store.name);
     await notify(tx, { audience: "STORE", storeId: o.storeId, title: `Inventory #${o.number} approved and added to your stock (overage billed next statement)`, link: `/s/${o.store.slug}/inventory/orders/${id}` });
     await audit(tx, actor.id, "inventory.approve_hold", "InventoryOrder", id);
   });
