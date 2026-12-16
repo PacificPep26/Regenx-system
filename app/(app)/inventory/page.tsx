@@ -80,15 +80,16 @@ export default async function AllInventory({ searchParams }: { searchParams: Pro
       </div>
     );
   }
-  const sp = await searchParams;
+  const vialOnly = user.itemKind === "vial"; // the vial packer never sees pens or the pen warehouse
+  const sp = vialOnly ? { ...(await searchParams), type: "vial" } : await searchParams;
   const [data, stores] = await Promise.all([
-    inventoryList(sp),
-    db.store.findMany({ where: { inventoryMode: true }, orderBy: { name: "asc" }, select: { slug: true, name: true } }),
+    inventoryList(sp, undefined, true),
+    db.store.findMany({ where: { inventoryMode: true, isWarehouse: false }, orderBy: { name: "asc" }, select: { slug: true, name: true } }),
   ]);
   return (
     <div className="space-y-4">
       <PageHeader title="Store inventory at GP" />
-      <StoreStockList data={data} base="/inventory" sp={sp} stores={stores} canReport={user.role === "FULFILLMENT"} canAdjust={user.role === "ADMIN"} />
+      <StoreStockList data={data} base="/inventory" sp={sp} stores={stores} lockType={vialOnly} canReport={user.role === "FULFILLMENT"} canAdjust={user.role === "ADMIN"} />
     </div>
   );
 }

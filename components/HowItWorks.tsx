@@ -10,26 +10,28 @@ type Step = { target?: string; path?: string; title: string; body: string };
 
 const PEN: Step[] = [
   { title: "Welcome", body: "A short walk through everything you use. Press Next, or Skip any time." },
-  { target: "nav:/inventory", path: "/inventory", title: "Stock", body: "Everything you hold right now. Items marked Low or Out need restocking, tell the admin." },
-  { target: "sell", path: "/inventory", title: "Sell", body: "To take units for yourself: press Sell, pick products and quantities, pay the total by Wise, then press I have paid. Your stock goes down and the admin is told at once." },
-  { target: "my-sales", path: "/inventory", title: "After you pay", body: "Your stock goes down at once and the admin is told. Under Your sales you see Waiting for admin to confirm, then Payment confirmed once the admin has checked the Wise money. The admin then buys replacement stock, and it shows up under Incoming goods." },
+  { target: "nav:/inventory", path: "/inventory", title: "Stock", body: "The pens and kits you hold, grouped by the store they belong to. Click a store on the left to see only its goods. Low and Out tell you what to restock." },
+  { target: "sell", path: "/inventory", title: "Sell", body: "To take units for yourself: press Sell, pick products from any store (your picks stay when you switch store), pay the total by Wise, then press I have paid. After paying, message Enzo on +84 82 688 8108 with a screenshot." },
+  { target: "my-sales", path: "/inventory", title: "After you pay", body: "Your stock goes down at once and the admin is told. Under Your sales you see Waiting for admin to confirm, then Payment confirmed. When replacement goods arrive and you counted them under Incoming goods, tap the red to replace tag on that product, or press Goods replaced on the sale." },
   { target: "nav:/receiving", path: "/receiving", title: "Incoming goods", body: "A red number here means goods are on their way. Open it when a parcel arrives." },
   { target: "receive-form", path: "/receiving", title: "Count and confirm", body: "Count what arrived, fix the numbers if they differ, then press Mark received. The units are added to your stock." },
-  { target: "nav:/fulfillment", path: "/fulfillment", title: "Orders", body: "Customer orders that contain pens or kits. Open one to see the customer and address. Press Order received when you start packing, then enter carrier and tracking number and press Ship." },
-  { target: "bell", title: "Notifications", body: "New orders and updates show here. That is the whole tour. Press ? any time to see it again." },
+  { target: "nav:/fulfillment", path: "/fulfillment", title: "Orders", body: "Customer orders that contain pens or kits. Open one to see the customer and address. Press Order received when you start packing, then enter carrier and tracking number and press Ship. Each kit you ship earns $10." },
+  { target: "nav:/earnings", path: "/earnings", title: "Earnings", body: "What you earned per day from shipped kits, what was paid, and a button to request a payout." },
+  { target: "bell", title: "Notifications", body: "Incoming goods, payment confirmations and payouts show here, and pages refresh by themselves. That is the whole tour. Press ? any time to see it again." },
 ];
 const VIAL: Step[] = [
   { title: "Welcome", body: "A short walk through everything you use. Press Next, or Skip any time." },
-  { target: "nav:/fulfillment", path: "/fulfillment", title: "Orders to ship", body: "Customer orders with vials. Open one to see what to pack and where it goes." },
-  { target: "nav:/inventory", path: "/inventory", title: "Inventory", body: "Each store's stock. If a count does not match the shelf, open the item and press Report mismatch." },
-  { target: "bell", title: "Notifications", body: "New orders show here. Press ? any time to see this tour again." },
+  { target: "nav:/fulfillment", path: "/fulfillment", title: "Orders to ship", body: "Customer orders with vials. Open one to see what to pack and where it goes. Pens and kits in the same order are packed and shipped separately by the pen warehouse, you only handle the vials." },
+  { target: "nav:/inventory", path: "/inventory", title: "Inventory", body: "Each store's vial stock. If a count does not match the shelf, open the item and press Report mismatch." },
+  { target: "nav:/earnings", path: "/earnings", title: "Earnings", body: "Each vial you pack and ship earns $10. See it per day here and request a payout." },
+  { target: "bell", title: "Notifications", body: "New orders and payouts show here, and pages refresh by themselves. Press ? any time to see this tour again." },
 ];
 const ADMIN: Step[] = [
   { title: "Welcome", body: "A short walk through the admin tools. Press Next, or Skip any time." },
   { target: "nav:/overview", path: "/overview", title: "Home", body: "Orders to pack, orders on hold and the stores that need attention. Orders over credit wait here for your approval." },
   { target: "nav:/fulfillment", path: "/fulfillment", title: "Orders to ship", body: "Every customer order and where it stands." },
   { target: "nav:/warehouse/gp", path: "/warehouse/gp", title: "GP warehouse", body: "Vials: orders waiting, shipped, and what is in stock." },
-  { target: "nav:/warehouse/ashton", path: "/warehouse/ashton", title: "Ashton warehouse", body: "Pens and kits. When Ashton pays by Wise, confirm the money here with Money received, then restock what was sold." },
+  { target: "nav:/warehouse/ashton", path: "/warehouse/ashton", title: "Ashton warehouse", body: "Pens and kits. When Ashton pays by Wise, confirm the money here with Money received. Ashton then receives the replacement goods and marks them replaced." },
   { target: "bell", title: "Notifications", body: "New orders, top-up requests and Ashton sales show here. Press ? any time to see this tour again." },
 ];
 const PARTNER = (home: string): Step[] => [

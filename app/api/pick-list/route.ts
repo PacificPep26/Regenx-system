@@ -1,3 +1,4 @@
+import { scopeProduct } from "@/lib/scope";
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { currentUser } from "@/lib/auth";
@@ -19,7 +20,7 @@ export async function GET(req: Request) {
     status: { in: ["APPROVED", "PACKING"] as ("APPROVED" | "PACKING")[] },
     ...(store ? { store: { OR: [{ slug: { contains: store, mode: "insensitive" as const } }, { name: { contains: store, mode: "insensitive" as const } }] } } : {}),
   };
-  const groups = await db.orderItem.groupBy({ by: ["productId"], where: { order: orderWhere }, _sum: { qty: true }, _count: { orderId: true }, orderBy: { _sum: { qty: "desc" } } });
+  const groups = await db.orderItem.groupBy({ by: ["productId"], where: { order: orderWhere, product: scopeProduct(u) }, _sum: { qty: true }, _count: { orderId: true }, orderBy: { _sum: { qty: "desc" } } });
   const products = await db.product.findMany({ where: { id: { in: groups.map((g) => g.productId) } }, select: { id: true, sku: true, sourceCode: true, upc: true, name: true, strength: true } });
   const pm = new Map(products.map((p) => [p.id, p]));
   const lines = groups.map((g) => {
