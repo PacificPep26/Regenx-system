@@ -18,7 +18,7 @@ export type NavStore = { id: string; slug: string; name: string; health: "green"
 const DOT = { green: "bg-ok", yellow: "bg-warn", red: "bg-red", grey: "bg-gray-300" };
 type Item = [href: string, label: string, icon: LucideIcon];
 
-export function Nav({ role, kind = null, incoming = 0, userName, stores, totalStores = stores.length, unread, legacyStock = false }: { role: Role; kind?: string | null; incoming?: number; userName: string; stores: NavStore[]; totalStores?: number; unread: Unread; legacyStock?: boolean }) {
+export function Nav({ toShip = 0, role, kind = null, incoming = 0, userName, stores, totalStores = stores.length, unread, legacyStock = false }: { toShip?: number; role: Role; kind?: string | null; incoming?: number; userName: string; stores: NavStore[]; totalStores?: number; unread: Unread; legacyStock?: boolean }) {
   const [open, setOpen] = useState(false);
   const drawer = useRef<HTMLElement>(null);
   const path = usePathname();
@@ -227,7 +227,7 @@ export function Nav({ role, kind = null, incoming = 0, userName, stores, totalSt
               ].map((item) => link(item))}
             </div>
           )}
-          {primary.map((it) => link(it, false, it[0] === "/receiving" ? incoming : penWarehouse && it[0] === "/inventory" ? owedTotal : 0))}
+          {primary.map((it) => link(it, false, it[0] === "/receiving" ? incoming : it[0] === "/fulfillment" ? toShip : penWarehouse && it[0] === "/inventory" ? owedTotal : 0))}
           {role === "ADMIN" && (
             <details open className="group mt-2">
               <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-4 py-1.5 text-[11px] font-semibold uppercase tracking-wide text-gray-500 hover:bg-hover [&::-webkit-details-marker]:hidden">
@@ -308,7 +308,7 @@ export function Nav({ role, kind = null, incoming = 0, userName, stores, totalSt
           {shortcuts.map(([href, label, Icon]) => (
             <Link key={href} href={href} data-tour={`nav:${href}`} onClick={() => setOpen(false)} aria-current={within(href) ? "page" : undefined}
               className={`flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-1 border-t-2 text-xs font-semibold ${within(href) ? "border-red bg-soft text-navy" : "border-transparent text-gray-600"}`}>
-              <span className="relative"><Icon size={19} aria-hidden />{(href === "/receiving" ? incoming : penWarehouse && href === "/inventory" ? owedTotal : 0) > 0 && <span className="absolute -right-3 -top-2 bg-red px-1 text-[10px] font-bold leading-4 text-white">{href === "/receiving" ? incoming : owedTotal}</span>}</span>
+              <span className="relative"><Icon size={19} aria-hidden />{(() => { const n = href === "/receiving" ? incoming : href === "/fulfillment" ? toShip : penWarehouse && href === "/inventory" ? owedTotal : 0; return n > 0 && <span className="absolute -right-3 -top-2 bg-red px-1 text-[10px] font-bold leading-4 text-white">{n}</span>; })()}</span>
               {label}
             </Link>
           ))}

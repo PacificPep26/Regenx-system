@@ -1,5 +1,5 @@
 import { incomingForWarehouse, kindOf } from "@/lib/warehouse";
-import { scopeKind } from "@/lib/scope";
+import { scopeKind, scopeProduct } from "@/lib/scope";
 import { requireUser, isPartner } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { health } from "@/lib/balances";
@@ -41,6 +41,10 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     const open = await db.warehouseSale.findMany({ where: { status: "CONFIRMED", restockedAt: null }, include: { items: true } });
     for (const m of open) for (const i of m.items.filter((x) => !x.restockedAt)) { const k = i.storeId ?? m.storeId; if (k) owed.set(k, (owed.get(k) ?? 0) + i.qty); }
   }
+  // orders still to pack or ship: for a pen/vial warehouse only its own parcel counts, admin sees the ones not yet packed
+  const sk = scopeKind(user);
+  const toShip = user.role === "ADMIN" ? await db.order.count({ where: { status: "APPROVED" } })
+    : sk ? await db.order.count({ where: { status: { in: ["APPROVED", "PACKING"] }, items: { some: { product: scopeProduct(user) } }, parts: { none: { kind: sk, status: { in: ["SHIPPED", "DELIVERED"] } } } } }) : user.role === "FULFILLMENT" ? await db.order.count({ where: { status: { in: ["APPROVED", "PACKING"] } } }) : 0;
   const stores: NavStore[] = list.map((s) => ({
     owed: owed.get(s.id) ?? 0,
     id: s.id,
@@ -53,7 +57,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   }));
   return (
     <div className="app-shell min-h-dvh lg:flex">
-      <Nav role={user.role} kind={user.itemKind ?? null} incoming={scopeKind(user) ? (await incomingForWarehouse(kindOf(user))).length : 0} userName={user.name} stores={stores} totalStores={total} unread={unread} legacyStock={user.role !== "PARTNER_OWNER" && user.role !== "PARTNER_STAFF" ? await hasLegacyStores() : false} />
+      <Nav toShip={toShip} role={user.role} kind={user.itemKind ?? null} incoming={scopeKind(user) ? (await incomingForWarehouse(kindOf(user))).length : 0} userName={user.name} stores={stores} totalStores={total} unread={unread} legacyStock={user.role !== "PARTNER_OWNER" && user.role !== "PARTNER_STAFF" ? await hasLegacyStores() : false} />
       <main className="app-main min-w-0 flex-1 px-4 py-4 md:px-8 md:py-6">{children}</main>
     </div>
   );
