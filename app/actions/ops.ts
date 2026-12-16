@@ -10,7 +10,7 @@ import { db } from "@/lib/db";
 import { requireRole, requireOps } from "@/lib/auth";
 import { toCents } from "@/lib/money";
 import { startPacking, markShipped, markDelivered, recordPayment, adjust, setShippingFee, UserError } from "@/lib/orders";
-import { shipFromWarehouse } from "@/lib/warehouse";
+import { shipFromWarehouse, kindOf } from "@/lib/warehouse";
 import { scopeKind, scopeProduct } from "@/lib/scope";
 import { audit } from "@/lib/audit";
 import { runWeeklyStatements } from "@/lib/statements";
@@ -61,7 +61,7 @@ export async function shipOrder(_: OpsState, form: FormData) {
       .object({ orderId: z.string(), kind: z.string().optional(), carrier: z.string().trim().min(2).max(40), trackingNo: z.string().trim().min(4).max(60), fee: money })
       .parse(Object.fromEntries(form));
     await penScope(u, p.orderId);
-    await markShipped(p.orderId, u, { carrier: p.carrier, trackingNo: p.trackingNo, shippingFeeCents: p.fee }, u.itemKind === "pen" ? (tx) => shipFromWarehouse(tx, p.orderId, u) : undefined, asKind(u, p.kind));
+    await markShipped(p.orderId, u, { carrier: p.carrier, trackingNo: p.trackingNo, shippingFeeCents: p.fee }, scopeKind(u) ? (tx) => shipFromWarehouse(tx, p.orderId, u, kindOf(u)) : undefined, asKind(u, p.kind));
   }, "Marked shipped.");
 }
 

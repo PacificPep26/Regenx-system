@@ -21,7 +21,7 @@ run("pen warehouse (db)", async () => {
     pen = (await db.product.create({ data: { sku: "W-PEN", name: "Test Pen", strength: "10mg", basePriceCents: 10_000 } })).id;
     vial = (await db.product.create({ data: { sku: "W-VIAL", name: "Test", strength: "10mg", basePriceCents: 5_000 } })).id;
     storeId = (await db.store.create({ data: { name: "Pure Peptide", slug: "pure-peptide", tier: "STARTER", requiredBalanceCents: 1_000_000, discountBps: 1000, status: "ACTIVE", allowedRegions: ["US"], inventoryMode: true } })).id;
-    whId = (await db.store.create({ data: { name: "Ashton", slug: "ashton", tier: "STARTER", requiredBalanceCents: 0, discountBps: 0, status: "PENDING", allowedRegions: ["US"], inventoryMode: true, isWarehouse: true } })).id;
+    whId = (await db.store.create({ data: { name: "Ashton", slug: "ashton", tier: "STARTER", requiredBalanceCents: 0, discountBps: 0, status: "PENDING", allowedRegions: ["US"], inventoryMode: true, isWarehouse: true, warehouseKind: "pen" } })).id;
     await db.ledgerEntry.create({ data: { storeId, bucket: "CREDIT", type: "DEPOSIT", amountCents: 1_000_000 } });
     await db.inventoryOrder.create({ data: { storeId, number: 0, status: "RECEIVED", submittedAt: new Date() } });
   });
@@ -30,16 +30,27 @@ run("pen warehouse (db)", async () => {
   it("receiving counts the pens in, tells admin about a different count, and works only once", async () => {
     const id = await inv.createInventoryDraft(storeId, admin.id, { items: [{ productId: pen, qty: 10 }, { productId: vial, qty: 10 }] });
     await inv.submitInventoryOrder(id, owner);
-    const incoming = await w.incomingForWarehouse();
+    const incoming = await w.incomingForWarehouse("pen");
     expect(incoming).toHaveLength(1);
     expect(incoming[0].items.map((i) => i.productId)).toEqual([pen]); // vials are not the warehouse's
-    await w.receiveAtWarehouse(id, { [pen]: 8 }, ash);
+    await w.receiveAtWarehouse(id, { [pen]: 8 }, ash, "pen");
     expect(await have(whId, pen)).toBe(8);
     expect(await have(whId, vial)).toBe(0);
     expect(await have(storeId, pen)).toBe(10); // the store's own stock is untouched
     expect(await db.notification.count({ where: { audience: "ADMIN", title: { contains: "different count" } } })).toBe(1);
-    await expect(w.receiveAtWarehouse(id, { [pen]: 8 }, ash)).rejects.toThrow(/Already received/);
-    expect(await w.incomingForWarehouse()).toHaveLength(0);
+    await expect(w.receiveAtWarehouse(id, { [pen]: 8 }, ash, "pen")).rejects.toThrow(/Already received/);
+    expect(await w.incomingForWarehouse("pen")).toHaveLength(0);
+    // the same purchase still waits at the vial warehouse (GP), which counts only its own lines into its own hidden store
+    const gpIn = await w.incomingForWarehouse("vial");
+    expect(gpIn).toHaveLength(1);
+    expect(gpIn[0].items.map((i) => i.productId)).toEqual([vial]);
+    await w.receiveAtWarehouse(id, { [vial]: 10 }, { id: "gp-user", role: "FULFILLMENT" }, "vial");
+    const gp = await db.store.findFirstOrThrow({ where: { isWarehouse: true, warehouseKind: "vial" } });
+    expect(await have(gp.id, vial)).toBe(10);
+    expect(await have(gp.id, pen)).toBe(0);
+    expect(await have(whId, pen)).toBe(8); // Ashton untouched by GP receiving
+    await expect(w.receiveAtWarehouse(id, { [vial]: 10 }, ash, "vial")).rejects.toThrow(/Already received/);
+    expect(await w.incomingForWarehouse("vial")).toHaveLength(0);
   });
 
   it("a sale takes the units out of the warehouse only, at the wholesale price plus the Wise fee, and tells admin once", async () => {
@@ -85,7 +96,7 @@ run("pen warehouse (db)", async () => {
     const oid = await inv.createInventoryDraft(storeId, admin.id, { items: [{ productId: pen, qty: 4 }] });
     const bought = await heard(() => inv.submitInventoryOrder(oid, owner));
     expect(bought).toMatchObject({ admin: true, ashton: true, partner: true });
-    expect(await heard(() => w.receiveAtWarehouse(oid, { [pen]: 4 }, ash))).toMatchObject({ admin: true, ashton: true, partner: false });
+    expect(await heard(() => w.receiveAtWarehouse(oid, { [pen]: 4 }, ash, "pen"))).toMatchObject({ admin: true, ashton: true, partner: false });
   });
 
   it("one tap on a product's \"to replace\" closes that line, and the sale when its last line closes", async () => {

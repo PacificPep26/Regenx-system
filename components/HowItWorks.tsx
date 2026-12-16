@@ -21,8 +21,9 @@ const PEN: Step[] = [
 ];
 const VIAL: Step[] = [
   { title: "Welcome", body: "A short walk through everything you use. Press Next, or Skip any time." },
-  { target: "nav:/fulfillment", path: "/fulfillment", title: "Orders to ship", body: "Customer orders with vials. Open one to see what to pack and where it goes. Pens and kits in the same order are packed and shipped separately by the pen warehouse, you only handle the vials." },
-  { target: "nav:/inventory", path: "/inventory", title: "Inventory", body: "Each store's vial stock. If a count does not match the shelf, open the item and press Report mismatch." },
+  { target: "nav:/fulfillment", path: "/fulfillment", title: "Orders to ship", body: "Customer orders with vials, packed from your stock. Open one, press Packed, then enter the tracking number and ship. The customer details are already there. Pens and kits in the same order are packed and shipped separately by the pen warehouse, you only handle the vials." },
+  { target: "nav:/receiving", path: "/receiving", title: "Incoming goods", body: "When the admin buys vials for a store they wait here. Count what arrived and press Mark received. Only received vials are in your stock and can be shipped." },
+  { target: "nav:/inventory", path: "/inventory", title: "Stock", body: "The vials you hold, and each store's share. If a count does not match the shelf, open the item and press Report mismatch." },
   { target: "nav:/earnings", path: "/earnings", title: "Earnings", body: "Each vial you pack and ship earns $10. See it per day here and request a payout." },
   { target: "bell", title: "Notifications", body: "New orders and payouts show here, and pages refresh by themselves. Press ? any time to see this tour again." },
 ];
@@ -44,7 +45,11 @@ const PARTNER = (home: string): Step[] => [
   { target: "bell", title: "Notifications", body: "Shipping updates and messages show here. Press ? any time to see this tour again." },
 ];
 
-const visible = (el: Element) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+// really on screen: sized, not visibility:hidden, and inside the viewport (a closed mobile drawer is sized but off to the left)
+const visible = (el: Element) => {
+  const r = el.getBoundingClientRect();
+  return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== "hidden" && r.right > 0 && r.left < window.innerWidth;
+};
 const find = (t?: string) => (t ? [...document.querySelectorAll(`[data-tour="${t}"]`)].find(visible) : undefined);
 
 /** A "?" button next to the bell: a guided tour that lights up the real buttons and menus and moves between pages. */
@@ -55,6 +60,7 @@ export function HowItWorks({ role, kind, home }: { role: string; kind?: string |
   const [i, setI] = useState<number | null>(null);
   const [box, setBox] = useState<DOMRect | null>(null);
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
+  const drawerByTour = useRef(false); // on a phone the menu lives in a drawer: the tour opens it for menu steps and closes it after
   const step = i === null ? null : steps[i];
 
   const measure = useCallback(() => {
@@ -70,10 +76,20 @@ export function HowItWorks({ role, kind, home }: { role: string; kind?: string |
   useLayoutEffect(() => {
     if (!step) return;
     let tries = 0;
+    let opening = false;
+    // the phone drawer is opened by the button you can actually see (the header one is hidden on phones)
+    const click = (sel: string) => ([...document.querySelectorAll(sel)] as HTMLElement[]).find((b) => b.getBoundingClientRect().width > 0)?.click();
+    if (drawerByTour.current && !step.target?.startsWith("nav:")) { click('button[aria-label="Close menu"]'); drawerByTour.current = false; }
     const tick = () => {
-      const el = find(step.target);
+      let el = find(step.target);
+      if (!el && step.target?.startsWith("nav:") && (!step.path || path === step.path) && !drawerByTour.current && !opening && document.querySelector(`[data-tour="${step.target}"]`)) {
+        // wait a moment: the menu closes itself when the page changes, so opening it right away would be undone
+        opening = true;
+        setTimeout(() => { click('button[aria-controls="main-drawer"][aria-expanded="false"]'); drawerByTour.current = true; }, 400);
+        return;
+      }
       if (el) { el.scrollIntoView({ block: "center", behavior: "instant" as ScrollBehavior }); measure(); }
-      if (el || ++tries > 12) { if (timer.current) clearInterval(timer.current); if (!el) setBox(null); }
+      if (el || ++tries > 20) { if (timer.current) clearInterval(timer.current); if (!el) setBox(null); }
     };
     setBox(null);
     tick();
@@ -89,6 +105,7 @@ export function HowItWorks({ role, kind, home }: { role: string; kind?: string |
   const w = typeof window === "undefined" ? 360 : window.innerWidth;
   const cardStyle: React.CSSProperties = box && w >= 640
     ? { position: "fixed", width: 340, left: Math.max(12, Math.min(box.left, w - 352)), ...(below ? { top: box.bottom + 12 } : { bottom: window.innerHeight - box.top + 12 }) }
+    : box && box.top + box.height / 2 > window.innerHeight / 2 ? { position: "fixed", left: 12, right: 12, top: 12 } // phone: keep the card off the thing it points at
     : { position: "fixed", left: 12, right: 12, bottom: 12 };
   return (
     <>

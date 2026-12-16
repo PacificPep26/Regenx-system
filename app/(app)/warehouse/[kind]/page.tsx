@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { db } from "@/lib/db";
 import { requireRole } from "@/lib/auth";
 import { kindWhere } from "@/lib/productKind";
+import { warehouseStore } from "@/lib/warehouse";
 import { storeLevels } from "@/lib/storeStock";
 import { PageHeader, Empty, Money, fmtDate } from "@/components/ui";
 import { SaleActions } from "@/components/SaleActions";
@@ -20,7 +21,7 @@ export default async function Warehouse({ params }: { params: Promise<{ kind: st
     db.order.count({ where: { status: "PACKING", ...mine } }),
     db.order.count({ where: { status: "SHIPPED", ...mine } }),
     db.product.findMany({ where: { active: true, ...product }, orderBy: [{ name: "asc" }, { strength: "asc" }], select: { id: true, name: true, strength: true } }),
-    db.store.findFirst({ where: pen ? { isWarehouse: true } : { name: { contains: "Pure Peptide", mode: "insensitive" } }, select: { id: true, slug: true } }),
+    warehouseStore(db, pen ? "pen" : "vial"),
   ]);
   const levels = source ? await storeLevels(db, source.id, products.map((p) => p.id)) : new Map();
   const sales = pen ? await db.warehouseSale.findMany({ where: { status: { not: "CANCELLED" } }, orderBy: { createdAt: "desc" }, take: 20, include: { items: true } }) : [];
@@ -34,7 +35,7 @@ export default async function Warehouse({ params }: { params: Promise<{ kind: st
           <div key={l as string} className="border border-line border-t-4 border-t-navy p-3 text-center"><div className="text-2xl font-bold">{n}</div><div className="text-xs uppercase text-gray-600">{l}</div></div>
         ))}
       </div>
-      <h2 className="label mb-2">{pen ? "Pens and kits in the Ashton warehouse" : "Vials in stock (Pure Peptide stock)"}</h2>
+      <h2 className="label mb-2">{pen ? "Pens and kits in the Ashton warehouse" : "Vials in the GP warehouse"}</h2>
       <ul className="mb-4 divide-y divide-line border border-line">
         {products.filter((p) => (levels.get(p.id)?.available ?? 0) > 0).map((p) => (
           <li key={p.id} className="flex justify-between px-3 py-1.5 text-sm"><span>{p.name} <span className="text-gray-600">{p.strength}</span></span><b>{levels.get(p.id)?.available ?? 0}</b></li>

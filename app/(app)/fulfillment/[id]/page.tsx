@@ -8,7 +8,7 @@ import { PrintButton } from "@/components/PrintButton";
 import { stockLevels, emptyLevel } from "@/lib/stock";
 import { storeLevels, storeReserved } from "@/lib/storeStock";
 import { db } from "@/lib/db";
-import { warehouseStore } from "@/lib/warehouse";
+import { warehouseStore, kindOf } from "@/lib/warehouse";
 import { isPen } from "@/lib/productKind";
 import { scopeKind } from "@/lib/scope";
 import { statusLabel } from "@/components/ui";
@@ -27,8 +27,8 @@ export default async function FulfillmentOrder({ params }: { params: Promise<{ i
   // (an order approved before the store switched to inventory mode has no reservation there and ships from the old stock)
   const ownsStock = o.store.inventoryMode;
   const fromStoreStock = ownsStock && (await storeReserved(db, o.id)).size > 0;
-  const pen = u.itemKind === "pen"; // the pen warehouse checks its own stock
-  const inv = pen ? await storeLevels(db, (await warehouseStore(db)).id, o.items.map((i) => i.productId)) : fromStoreStock || (ownsStock && o.status === "SHIPPED") ? await storeLevels(db, o.storeId, o.items.map((i) => i.productId)) : null;
+  const wh = !!scopeKind(u); // a pen or vial warehouse checks its own physical stock
+  const inv = wh ? await storeLevels(db, (await warehouseStore(db, kindOf(u))).id, o.items.map((i) => i.productId)) : fromStoreStock || (ownsStock && o.status === "SHIPPED") ? await storeLevels(db, o.storeId, o.items.map((i) => i.productId)) : null;
   const open = o.status !== "SHIPPED" && o.status !== "DELIVERED" && o.status !== "CANCELLED";
   const invBlocked = !!inv && open && o.items.some((i) => (inv.get(i.productId)?.onHand ?? 0) < i.qty);
   const check = o.items.map((i) => ({ i, l: lv.get(i.productId) ?? emptyLevel })).filter(({ i }) => i.product.trackStock);
@@ -58,13 +58,13 @@ export default async function FulfillmentOrder({ params }: { params: Promise<{ i
       )}
       {open && (inv || check.length > 0) && (
         <p className={`mb-3 border-l-4 px-3 py-2 text-sm print:hidden ${(inv ? invBlocked : blocked) ? "border-red bg-red/5 text-red" : "border-ok bg-soft text-navy"}`}>
-          {pen ? "Your stock" : inv ? `${o.store.name} stock at GP` : "Legacy GP stock"} · {(inv ? invBlocked : blocked) ? "Stock shortage" : "Stock available"}
+          {wh ? "Your stock" : inv ? `${o.store.name} stock at GP` : "Legacy GP stock"} · {(inv ? invBlocked : blocked) ? "Stock shortage" : "Stock available"}
         </p>
       )}
       <OrderDetail
         o={o}
         operations
-        hideOrigin={pen}
+        hideOrigin={u.itemKind === "pen"}
         stockCheck={open ? new Map(inv ? o.items.map((i) => [i.productId, inv.get(i.productId)?.onHand ?? 0]) : check.map(({ i, l }) => [i.productId, l.onHand])) : undefined}
         showMoney={u.role === "ADMIN"}
         gpFee={u.role === "FULFILLMENT"}

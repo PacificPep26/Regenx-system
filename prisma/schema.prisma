@@ -78,6 +78,7 @@ model Store {
   stockSourceStoreId   String?
   /// A physical warehouse (Ashton): holds stock, has no owner or money, and is hidden from partners.
   isWarehouse          Boolean         @default(false)
+  warehouseKind        String? // "pen" (Ashton) or "vial" (GP) when isWarehouse
   nextInventoryNumber  Int             @default(1)
   /// approved partner branding / labeling instructions shown to GP on the packing slip
   labelNotes           String?
@@ -587,10 +588,13 @@ model TopUpRequest {
 /// Ashton counted and received the pen/kit lines of a store's inventory purchase.
 model WarehouseReceipt {
   id               String   @id @default(cuid())
-  inventoryOrderId String   @unique
+  inventoryOrderId String
+  kind             String   @default("pen") // which warehouse counted it: "pen" (Ashton) or "vial" (GP)
   receivedById     String
   receivedAt       DateTime @default(now())
   note             String?
+
+  @@unique([inventoryOrderId, kind])
 }
 
 enum WarehouseSaleStatus {

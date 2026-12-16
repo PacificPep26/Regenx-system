@@ -1,15 +1,16 @@
 import { notFound } from "next/navigation";
 import { requireOps } from "@/lib/auth";
-import { incomingForWarehouse } from "@/lib/warehouse";
+import { scopeKind } from "@/lib/scope";
+import { incomingForWarehouse, kindOf } from "@/lib/warehouse";
 import { ActionForm } from "@/components/ActionForm";
 import { Empty, PageHeader, fmtDate } from "@/components/ui";
 import { receiveGoods } from "@/app/actions/sell";
 
-/** Pen warehouse: count what arrived and confirm it. */
+/** Pen (Ashton) or vial (GP) warehouse: count what arrived and confirm it. */
 export default async function Receiving() {
   const u = await requireOps("FULFILLMENT");
-  if (u.itemKind !== "pen") notFound();
-  const incoming = await incomingForWarehouse();
+  if (!scopeKind(u)) notFound();
+  const incoming = await incomingForWarehouse(kindOf(u));
   return (
     <div className="max-w-xl space-y-4">
       <PageHeader title="Incoming goods" />

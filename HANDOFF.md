@@ -159,6 +159,9 @@ Pages were smoke-tested over HTTP per role (including partner isolation 404s) wi
 
 Everything below is implemented, pushed to `main` and live on Railway unless marked "not verified". The user is Vietnamese (reply in Vietnamese, short, conclusion first, no long dashes, say "chua kiem" instead of guessing, never claim "done" without verifying; they dislike being told something is untested when it could have been tested). **This repo is public: never write passwords, tokens, phone numbers or customer data into docs or code.** Logins and contact details live outside the repo (ask the user).
 
+### 11.0 Warehouse kinds (GP mirrors Ashton)
+Both warehouses are one mechanism: a hidden `Store` with `isWarehouse=true` and `warehouseKind` "pen" (Ashton) or "vial" (GP, slug `gp`, created on first use by `warehouseStore(tx, kind)`). `incomingForWarehouse(kind)`, `receiveAtWarehouse(..., kind)` and `shipFromWarehouse(tx, orderId, actor, kind)` take the kind; `WarehouseReceipt` is unique per (order, kind) because one purchase is counted separately by each warehouse. GP flow: Incoming goods (`/receiving`) then Mark received, vials appear in GP Stock, shipping the vial part deducts GP warehouse stock and is blocked if not received. Sell, replace tags and Ashton earnings start date stay pen-only.
+
 ### 11.1 Business model (as the user explained it)
 - **Pure Peptide** is the main partner store. The admin buys goods for partner stores (inventory orders). **Pens and kits** are shipped to **Ashton**, a physical warehouse; **vials** go to **GP**.
 - **Ashton** (a `FULFILLMENT` user with `User.itemKind="pen"`) counts incoming goods and presses Mark received (`/receiving`, "Incoming goods"), then holds the stock. **GP** (`FULFILLMENT`, `itemKind="vial"`) handles vials only.

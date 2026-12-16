@@ -25,7 +25,7 @@ const AT = Prisma.sql`COALESCE(op."shippedAt", o."shippedAt")`;
 
 /** Pen units belong to the pen warehouse only from the day it was set up; before that the packing partner earned them. */
 async function penStart(tx: Pick<Tx, "store">) {
-  const w = await tx.store.findFirst({ where: { isWarehouse: true }, select: { createdAt: true } });
+  const w = await tx.store.findFirst({ where: { isWarehouse: true, warehouseKind: "pen" }, select: { createdAt: true } });
   return w?.createdAt ?? new Date("9999-01-01T00:00:00Z");
 }
 

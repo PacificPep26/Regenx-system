@@ -6,7 +6,7 @@ import { SellModal } from "@/components/SellModal";
 import { PageHeader } from "@/components/ui";
 import { penWhere } from "@/lib/productKind";
 import { storeLevels } from "@/lib/storeStock";
-import { warehouseStore, wholesalePrices } from "@/lib/warehouse";
+import { warehouseStore, warehouseHeld, wholesalePrices } from "@/lib/warehouse";
 import { WISE_FEE_CENTS } from "@/lib/constants";
 import Link from "next/link";
 import { ReplaceBadge } from "@/components/ReplaceBadge";
@@ -18,7 +18,7 @@ export default async function AllInventory({ searchParams }: { searchParams: Pro
   const pen = user.itemKind === "pen"; // the pen warehouse sees only its own pens and kits
   if (pen) {
     const sp = { ...(await searchParams), type: "pen" };
-    const w = await warehouseStore(db);
+    const w = await warehouseStore(db, "pen");
     // default: pens and kits per store; the other tab: what the warehouse physically holds
     const pickedSlug = str(sp, "store");
     const [rows, products] = await Promise.all([db.storeStock.findMany({ where: { store: { isWarehouse: false, inventoryMode: true, ...(pickedSlug ? { slug: pickedSlug } : {}) }, product: penWhere }, include: { store: { select: { name: true } }, product: { select: { name: true, strength: true } } }, orderBy: [{ store: { name: "asc" } }, { product: { name: "asc" } }] }), db.product.findMany({ where: { active: true, ...penWhere }, orderBy: [{ name: "asc" }, { strength: "asc" }], select: { id: true, name: true, strength: true } })]);
@@ -82,13 +82,24 @@ export default async function AllInventory({ searchParams }: { searchParams: Pro
   }
   const vialOnly = user.itemKind === "vial"; // the vial packer never sees pens or the pen warehouse
   const sp = vialOnly ? { ...(await searchParams), type: "vial" } : await searchParams;
+  const held = vialOnly ? await warehouseHeld("vial") : [];
   const [data, stores] = await Promise.all([
     inventoryList(sp, undefined, true),
     db.store.findMany({ where: { inventoryMode: true, isWarehouse: false }, orderBy: { name: "asc" }, select: { slug: true, name: true } }),
   ]);
   return (
     <div className="space-y-4">
-      <PageHeader title="Store inventory at GP" />
+      <PageHeader title={vialOnly ? "Stock" : "Store inventory at GP"} actions={vialOnly ? <Link href="/receiving" className="btn">Incoming goods</Link> : undefined} />
+      {vialOnly && (
+        <section>
+          <h2 className="label mb-2">In your warehouse</h2>
+          <ul className="divide-y divide-line border border-line">
+            {held.map((r) => <li key={r.id} className="flex justify-between px-3 py-2 text-sm"><span><b className="text-navy">{r.name}</b> <span className="text-gray-600">{r.strength}</span></span><b className="tabular-nums text-navy">{r.qty}</b></li>)}
+            {!held.length && <li className="px-3 py-6 text-center text-sm text-gray-500">Nothing received yet. Count incoming goods first.</li>}
+          </ul>
+          <h2 className="label mb-2 mt-4">By store</h2>
+        </section>
+      )}
       <StoreStockList data={data} base="/inventory" sp={sp} stores={stores} lockType={vialOnly} canReport={user.role === "FULFILLMENT"} canAdjust={user.role === "ADMIN"} />
     </div>
   );

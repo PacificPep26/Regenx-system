@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { currentUser, requireRole } from "@/lib/auth";
 import { UserError } from "@/lib/orders";
-import { receiveAtWarehouse, createWarehouseSale, markSaleRestocked, markLineRestocked, confirmWarehouseSale, cancelWarehouseSale } from "@/lib/warehouse";
+import { kindOf, receiveAtWarehouse, createWarehouseSale, markSaleRestocked, markLineRestocked, confirmWarehouseSale, cancelWarehouseSale } from "@/lib/warehouse";
 
 type State = { error?: string; ok?: string } | undefined;
 
@@ -28,7 +28,7 @@ const qtys = (form: FormData) =>
 export async function receiveGoods(id: string, _: State, form: FormData): Promise<State> {
   return run(async () => {
     const u = await penUser();
-    await receiveAtWarehouse(id, Object.fromEntries(qtys(form).map((q) => [q.productId, q.qty])), u);
+    await receiveAtWarehouse(id, Object.fromEntries(qtys(form).map((q) => [q.productId, q.qty])), u, kindOf(u));
   }, "Received.");
 }
 

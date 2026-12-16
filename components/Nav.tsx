@@ -102,7 +102,7 @@ export function Nav({ role, kind = null, incoming = 0, userName, stores, totalSt
       : role === "ADMIN"
       ? [["/overview", "Home", LayoutDashboard], ["/fulfillment", "Orders to ship", Truck], ["/reports", "Reports", BarChart3]]
       : role === "FULFILLMENT"
-        ? [["/gp", "Home", Gauge], ["/fulfillment", "Orders to ship", Truck], ["/inventory", "Inventory", Boxes], ["/earnings", "Earnings", Wallet]]
+        ? [["/gp", "Home", Gauge], ["/fulfillment", "Orders to ship", Truck], ["/receiving", "Incoming goods", Package], ["/inventory", "Stock", Boxes], ["/earnings", "Earnings", Wallet]]
         : [["/catalog", "Price list", Package]];
   const manage: Item[] =
     penWarehouse
@@ -153,7 +153,8 @@ export function Nav({ role, kind = null, incoming = 0, userName, stores, totalSt
   ] : [
     [role === "ADMIN" ? "/overview" : "/gp", "Home", LayoutDashboard],
     ["/fulfillment", "Orders", Truck],
-    ["/inventory", "Inventory", Boxes],
+    ...((role === "FULFILLMENT" ? [["/receiving", "Incoming", Package]] : []) as Item[]),
+    ["/inventory", role === "FULFILLMENT" ? "Stock" : "Inventory", Boxes],
   ];
   const mobileMoreActive = !shortcuts.some(([href]) => within(href));
   const desktopOnly = "lg:hidden";
@@ -233,7 +234,7 @@ export function Nav({ role, kind = null, incoming = 0, userName, stores, totalSt
                 <ChevronDown size={14} className="transition-transform group-open:rotate-180" />
               </summary>
               {[["/warehouse/gp", "GP · vials"], ["/warehouse/ashton", "Ashton · pens"]].map(([h, l]) => (
-                <Link key={h} href={h} className={`flex items-center gap-2 border-l-4 py-2 pl-3 pr-3 text-sm ${path === h ? "border-red bg-soft font-semibold text-navy" : "border-transparent text-gray-700 hover:bg-hover"}`}>
+                <Link key={h} href={h} data-tour={`nav:${h}`} className={`flex items-center gap-2 border-l-4 py-2 pl-3 pr-3 text-sm ${path === h ? "border-red bg-soft font-semibold text-navy" : "border-transparent text-gray-700 hover:bg-hover"}`}>
                   <Boxes size={14} className="shrink-0" />{l}
                 </Link>
               ))}
