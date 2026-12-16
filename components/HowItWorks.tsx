@@ -88,7 +88,7 @@ export function HowItWorks({ role, kind, home }: { role: string; kind?: string |
         setTimeout(() => { click('button[aria-controls="main-drawer"][aria-expanded="false"]'); drawerByTour.current = true; }, 400);
         return;
       }
-      if (el) { el.scrollIntoView({ block: "center", behavior: "instant" as ScrollBehavior }); measure(); }
+      if (el) { el.scrollIntoView({ block: "center", behavior: "instant" as ScrollBehavior }); measure(); for (const ms of [150, 300, 500]) setTimeout(measure, ms); } // the menu slides in, so measure again once it has settled
       if (el || ++tries > 20) { if (timer.current) clearInterval(timer.current); if (!el) setBox(null); }
     };
     setBox(null);
