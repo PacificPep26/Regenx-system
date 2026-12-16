@@ -99,7 +99,7 @@ Other behaviors worth knowing:
 - **Goods cost vs shipping cost**: always shown as two separate things. Goods = wholesale total (taken from credit, overage becomes outstanding). Shipping cost = what GP enters when shipping (`Order.shippingFeeCents`, SHIPPING bucket, "Shipping due"), billed separately and never taken from credit. UI labels: Goods cost / Shipping cost (order detail has two blocks, lists have Goods and Shipping columns, ledger buckets read Goods (credit) / Over credit / Shipping). API v1 adds `goodsCostCents` and `shippingCostCents` next to the old fields.
 - **Scale design** (verified with 10,000 orders / 200 stores / 5,000 products, then the test data was deleted): `Store.creditCents/outstandingCents/shippingCents` and `Product.onHand/reserved` are **trigger-maintained caches** of the ledger / stock journals (migration `scale_counters_indexes`; never write them directly; `tests/stock.test.ts` asserts they equal the journals). All big lists are paginated/filtered in SQL; dashboards show bounded top-N with links and CSV exports; order form searches products/customers through `/api/store/[slug]/products|customers` (one page at a time, so catalog size never reaches the browser); sidebar shows at most 8 stores for admin/GP. Trigram (pg_trgm) indexes serve ILIKE search. Notifications older than 90 days are pruned by the weekly cron. `/api/unread` has a 4s per-instance cache.
 - **Running at scale**: one Node process saturates one core (~30 req/s of this app's pages on the dev machine under non-stop load; 4 instances behind a load balancer roughly doubled that on the same box, which also hosted the DB and the load generator). Run several instances (JWT sessions are stateless) and give each `?connection_limit=N` in `DATABASE_URL` so instances x N stays below Postgres `max_connections` (or use PgBouncer). The in-memory throttles/caches are per instance.
-- **Live notifications**: `GET /api/unread` is polled every 8s by `components/Nav.tsx` (bell count, Inbox and per-store Chat badges, new-order badge, toast). `lib/notify.ts` `unreadCounts` is the source. Chat itself polls every 4s.
+- **Live notifications** (superseded by section 11, Realtime): `GET /api/unread` was polled every 8s by `components/Nav.tsx` (bell count, Inbox and per-store Chat badges, new-order badge, toast). `lib/notify.ts` `unreadCounts` is the source. Chat itself polls every 4s.
 - **Addresses**: country is a select (`lib/countries.ts`); US requires a 2-letter state, other countries take free text. Shipping is allowed only for `Store.allowedRegions` (e.g. `US, VN, US-TX`), checked at submit. Phone is required everywhere.
 - **Product picking** is a modal (`components/ProductPicker.tsx`), most-ordered products first (`popularProducts` in `lib/pickers.ts`).
 - **Password reset**: `/forgot-password`, `/reset-password`, admin `/users`.
@@ -144,13 +144,65 @@ Pages were smoke-tested over HTTP per role (including partner isolation 404s) wi
 - No automatic order ingestion (REST API or Shopify/WooCommerce plugin). Orders are entered manually or via CSV.
 - Chat is polling, not realtime. Statement PDF is browser print. Email only through Resend if configured.
 - No UI to edit Store `requiredBalance`/discount independently of tier; no per-store price overrides.
-- Not deployed anywhere. Only the local dev environment exists.
+- (Outdated) It is deployed: see section 10 and section 11.
 
 ## 10. Deployment (Railway)
 
 - Project **regenxsystem** (Railway workspace "pacificpep26's Projects"), environment `production`, services **web** (the app) and **Postgres**. Public URL: https://regenxsystem.up.railway.app (the Railway-provided domain; rename it with the GraphQL `serviceDomainUpdate` mutation, the CLI cannot).
-- The GitHub repo is **not** connected to Railway (the Railway GitHub app has no access to `PacificPep26/Regenx-system`): deploys are made from a local checkout with `railway up --service web --ci`. To get deploy-on-push, install/authorise the Railway GitHub app for that repo in the dashboard and connect the web service to it.
+- **Update: the repo IS connected now; every push to `main` auto-deploys the `web` service** (migrations run on start). Older note: deploys used to be made with `railway up --service web --ci`. To get deploy-on-push, install/authorise the Railway GitHub app for that repo in the dashboard and connect the web service to it.
 - Variables on web: `DATABASE_URL` (reference to Postgres, with `?connection_limit=10`), `SESSION_SECRET`, `CRON_SECRET`, `APP_URL`, `NODE_ENV`. `RESEND_API_KEY` / `STATEMENT_FROM_EMAIL` are optional (statement and reset emails). Build config: `railway.json` + `packageManager` (pnpm 12) + `engines.node >= 22` (Railpack's default pnpm 9 cannot read this repo).
 - Start command is set on the service (`pnpm prisma migrate deploy && pnpm start`); `railway.json`'s startCommand was not honoured, so migrations run through the service setting.
 - Postgres has no public TCP proxy: run one-off tasks inside the container, e.g. `railway ssh --service web -- sh -c 'cd /app && pnpm prisma migrate status'`. Quoting through ssh is fragile: for scripts pipe base64 into node. Create the first admin with `ADMIN_EMAIL=... ADMIN_PASSWORD=... pnpm db:admin` the same way; seed the catalog with `SEED_DEMO=0 pnpm prisma db seed`.
 - **Weekly statements**: Railway service `statements-cron` (image alpine, cron `0 11 * * 1`, `wget` with `CRON_SECRET`/`APP_URL` referenced from web). `vercel.json` is unused on Railway.
+
+## 11. Ashton pen warehouse, two-parcel orders, realtime (Dec 2026). READ THIS FIRST for anything touching stock, fulfillment, Sell or notifications
+
+Everything below is implemented, pushed to `main` and live on Railway unless marked "not verified". The user is Vietnamese (reply in Vietnamese, short, conclusion first, no long dashes, say "chua kiem" instead of guessing, never claim "done" without verifying; they dislike being told something is untested when it could have been tested). **This repo is public: never write passwords, tokens, phone numbers or customer data into docs or code.** Logins and contact details live outside the repo (ask the user).
+
+### 11.1 Business model (as the user explained it)
+- **Pure Peptide** is the main partner store. The admin buys goods for partner stores (inventory orders). **Pens and kits** are shipped to **Ashton**, a physical warehouse; **vials** go to **GP**.
+- **Ashton** (a `FULFILLMENT` user with `User.itemKind="pen"`) counts incoming goods and presses Mark received (`/receiving`, "Incoming goods"), then holds the stock. **GP** (`FULFILLMENT`, `itemKind="vial"`) handles vials only.
+- **Customer orders**: when a store submits an order with both pens and vials it ships in **two parcels** (`OrderPart`). Ashton packs/ships the pen part, GP the vial part, each with its own carrier and tracking number; the order becomes SHIPPED when all parts shipped. Each shipped kit earns Ashton $10, each vial earns GP $10 (`lib/gpFee.ts`).
+- **Sell**: Ashton can take units from a store's goods for itself. It picks products (a cart that spans several stores), pays the **wholesale total of that store (basePrice x (10000 - store.discountBps)/10000) plus a $10 Wise fee** via Wise (QR), presses "I have paid". Ashton's stock goes down at once, a `WarehouseSale` is created (`PAID_REPORTED`) and the admin is notified. The admin presses **Money received** (`CONFIRMED`) or Cancel (units return). After Money received, the admin sends replacement goods; Ashton counts them under Incoming goods, then taps the red "N to replace" tag on that product/store (or "Goods replaced" on the sale). **Confirming does NOT add stock** (stock only rises through receiving). The sale keeps a per-line store (`WarehouseSaleItem.storeId`) and per-line `restockedAt`. The "contact after paying" person is configured in `components/SellModal.tsx`.
+- **Pure Peptide / other stores must never see** anything Ashton takes or does in the warehouse (no store topics are emitted for warehouse events, no deduction in the store's own stock).
+- Ashton's UI must **not mention "GP"**, shows only pens/kits everywhere, enforced server side.
+- Crypto top-up is hidden (`CRYPTO_ENABLED=false` in `lib/constants.ts`), Wise only.
+
+### 11.2 Data model
+- `Store.isWarehouse` (the hidden Ashton store, slug `ashton`, `inventoryMode` true, status PENDING). It reuses `StoreStock`/`StoreStockMovement` (journal + triggers; INSERT/DELETE only). It is excluded from partner lists, statements cron, overview, stores page, sidebar store lists.
+- `User.itemKind` ("pen" | "vial" | null); `lib/scope.ts` `scopeKind(user)`, `scopeProduct(user)`. `requireRole` blocks pen users (notFound); `requireOps` lets them through (fulfillment pages, inventory, receiving, earnings, actions). `requireStore/requireStoreById` block pen users.
+- `OrderPart` (orderId, kind, status, carrier, trackingNo, shippingFeeCents, packedAt, shippedAt, unique(orderId,kind)). `lib/parts.ts` `ensureParts` creates parts at approval only for mixed orders. `startPacking/markShipped` take `kind`; per-kind stock lines (`shipStoreStock(..., only)`, `shipFromStock(..., only)`); cancel is blocked once a part shipped.
+- `WarehouseReceipt` (one per inventory order), `WarehouseSale` (+ `restockedAt`), `WarehouseSaleItem` (productId, storeId, qty, unitPriceCents, `restockedAt`).
+- `Notification.userId` / `Notification.kind`: a notification can target one person or one packer kind (`notificationWhere` in `lib/notify.ts`). Payout results go only to the requester; "Incoming goods" only to pen users, vial inventory only to vial users.
+- Migrations (in order): store_stock_source, warehouse_receipts_sales, warehouse_sale_store, order_parts, notification_target, sale_item_store, sale_restocked, sale_item_restocked.
+- `lib/warehouse.ts`: `warehouseStore`, `wholesalePrices`, `incomingForWarehouse`, `receiveAtWarehouse`, `createWarehouseSale(items:{productId,qty,storeId?}[], actor, fromStoreId?)`, `confirmWarehouseSale`, `markSaleRestocked`, `markLineRestocked`, `cancelWarehouseSale`, `shipFromWarehouse` (Ashton shipping a customer order deducts its stock; not enough stock blocks the shipment).
+- `lib/inventory.ts`: Undo purchase within 24h (`UNDO_WINDOW_MS`); `notifyIncoming` tells Ashton about pen lines (link `/receiving`) and GP about vial lines.
+- Earnings (`lib/gpEarnings.ts`): `earningsByDay/payoutSummary(kind, userId)`; items count when their own parcel shipped; pen units belong to Ashton only from the warehouse store's `createdAt`, earlier pen units stay GP's, so admin totals are unchanged. Payout requests are per person (one open request each).
+
+### 11.3 Pages and components
+- Ashton: `/inventory` (Stock grouped per partner store, only goods the warehouse has really received; red "N to replace" tags are one-tap buttons `ReplaceBadge`; "Your sales" list with status per sale; `SellModal`), `/receiving`, `/fulfillment` (pen parts), `/earnings`. Sidebar: Stock, Incoming goods (red count), Orders, Earnings, then Stores list with a red count of goods to replace per store (`NavStore.owed`).
+- GP (vial): `/inventory` forced to vials and without the warehouse row; pick list scoped to vials; fulfillment scoped.
+- Admin: `/warehouse/ashton` and `/warehouse/gp` (counts, stock >0 only, Ashton sales with `SaleActions` Money received / Cancel and replaced status), `/payouts` shows who requested.
+- Guided tour: `components/HowItWorks.tsx`, the "?" button next to the bell, steps per role (`PEN`, `VIAL`, `ADMIN`, partner), targets via `data-tour` attributes, rendered in a portal.
+
+### 11.4 Realtime (SSE, not WebSocket)
+- `lib/live.ts` in-memory bus; `audit()` (`lib/audit.ts`) and `notify()` emit topic ticks (300ms commit delay); `topicsFor` maps audit entities to topics (`store:<id>`, `admin`, `ops`, `kind:pen`, `kind:vial`, `user:<id>`, `catalog`); `topicsForUser` fixes what each user listens to; `GET /api/live` (SSE, ping 25s) in `app/api/live/route.ts`; `components/Nav.tsx` listens, then refetches `/api/unread` and `router.refresh()` (max once per second, never while typing or a dialog is open; a held refresh runs within 3s; 60s safety poll).
+- Ticks carry no data. Warehouse events (sale, confirm, replaced, receive) tick only admin and Ashton. Single Railway instance assumed: with more instances replace the bus with Postgres LISTEN/NOTIFY or Redis. A real two-browser test (admin + Ashton) passed locally; "not verified": connection lifetime behind Railway's proxy.
+- Pages with an open SSE never reach Playwright `networkidle`; use `waitUntil: "load"`.
+
+### 11.5 Working rules agreed with the user
+- **Push rule**: after finishing, run `npx tsc --noEmit` and the full vitest, then commit and `git push` yourself without asking. Docker Desktop must be running for the tests (`docker compose up -d db`, test DB port 5434, `TEST_DATABASE_URL=postgresql://regenx:regenx@localhost:5434/regenx_test`, migrate it with `DATABASE_URL=... npx prisma migrate deploy`). Never push if the test run failed because the DB was down: check first. Never commit `public/`, secrets, price PDFs, or scratch files (`_demo.cjs`, `scripts/_tour.mjs`, `scripts/_sell.mjs`, `scripts/_e2e.mjs`).
+- **Production data changes** (Railway): take a backup (print records or save JSON outside the repo), dry run when destructive, then run. Pattern: write a Node CJS script, `B64=$(base64 -w0 file); railway ssh --service web -- sh -c "cd /app && echo $B64 | base64 -d | node" < /dev/null`.
+- Never use `rm` or broad `taskkill`; stop only processes you started (dev server `pnpm dev -p 3100`).
+- UI: white, red + navy, flat, no radius, mobile-first (check 360px), lucide icons, in-app dialogs only, minimal clicks (show things directly instead of hiding them behind expanders), one place per fact.
+- Product names: parenthetical notes were stripped from TB500 and Wolverine; duplicate "-B" SKUs (TB500, Cardiogen, HCG, LL37, Melanotan I, Snap-8) were deactivated, keeping the non-"-B" row. Prices of those were only partly verified against the PDF (the PDF text is column-shifted); Cardiogen 20mg may need the other row.
+
+### 11.6 Production state (as of 2026-12-16)
+- Stores: Pure Peptide, Ashton (warehouse), Demo Store (test store `demo-store`; the user will ask to delete it later: back up, then delete the store and its test owner with a FK-recursive delete script, dry run first).
+- Ashton warehouse was reset to empty (no stock, receipts, sales). Pure Peptide's inventory order #3 (25 + 25 Retatrutide Pen) waits in Ashton's Incoming goods; Demo Store's order also appears there. The user is testing the flows and asks for resets between tests; reset = delete `WarehouseSale(+Item)`, `WarehouseReceipt`, warehouse movements/stock rows (back up first).
+- Login credentials are not recorded here (public repo). Ask the user, or reset a password through the admin Users page.
+
+### 11.7 Not done / ideas
+- Statements-cron Railway service (user to remove), old chat code, ledger/statements wording still says GP in places for admin.
+- Realtime ticks for "new customer order" and chat go to all packers of the relevant kind; no per-cell updates (whole page re-reads).
+- The guided tour steps were only type-checked, not driven on mobile.
